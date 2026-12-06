@@ -5,6 +5,12 @@
 const SOLX = (() => {
   const WSOL = 'So11111111111111111111111111111111111111112';
   const TOKEN_PROGS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
+  /* 3.33.0 (owner 1205: "trade in stablecoins, for BNB and for SOL", Axiom's switch SOL / USDC / USD1 next to Buy): a buy can spend USDC or
+     USD1 and a sell can pay out in it, through Jupiter (one transaction, its route goes through SOL when it has to). Only these two;
+     anything else asked as the currency is refused. USDS = the dollar coins a trade made elsewhere may be paid with (counted in PnL) */
+  const SUSD = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: { sym: 'USDC', dec: 6 }, USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB: { sym: 'USD1', dec: 6 } };
+  const USDS = Object.assign({ Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: { sym: 'USDT', dec: 6 } }, SUSD);
+  const baseOf = o => { const b = o && o.base; if (!b || b === WSOL) return WSOL; if (!SUSD[b]) throw new Error('unknown currency for this trade'); return b; };
   const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
   const CONF = { jupKey: '' };   /* a free key from portal.jup.ag lifts the shared per-IP limit of lite-api ("Too many requests") */
   const jbase = () => CONF.jupKey ? 'https://api.jup.ag' : 'https://lite-api.jup.ag';
@@ -14,11 +20,24 @@ const SOLX = (() => {
   const RL = {}, JW = { ms: 0 };   /* 3.12.18: time trades spent waiting for Jupiter's limit (shown in the status) */
   const kind = path => path.split('?')[0] === '/swap/v1/swap' ? 'swap' : path.startsWith('/swap/v1/swap-instructions') ? 'ix' : path.startsWith('/swap/v1/quote') ? 'quote' : 'other';   /* 3.12.18: quotes have their own counter */
   const rlLeft = k => { const x = RL[k]; return !x || Date.now() > x.reset ? Infinity : x.rem; };
+  /* 3.32.1 (owner 1201, Groktimus paired to TSLAx: "big volume, I could not sell at the top"). Chain: 7 sells landed 18:33:23-36, then none
+     for 11 s while the coin fell 40 %, and each later sell was quoted right before it landed (the click itself had waited). From 18:33:36
+     the coin went through its quote token, where ONE pre-build costs ~7 quotes + up to 10 swap builds; the keep-ready loop (every key every
+     6 s) and the hovered key (every 1.6 s) spent Jupiter's 100-per-10-s window by themselves, and the click's quote met a 429 and waited for
+     the window to reset. Now every call is counted here (started in the last 10 s, and still in flight): a pre-build (soft) is refused
+     before it would take the last JRES of a window (45 quotes, 60 swap builds), those are kept for your clicks; a soft call never waits. */
+  const JU = {}, JFLY = {}, JRES = { quote: 45, ix: 60, swap: 2 }, JCAP = { quote: 100, ix: 100, swap: 5 };
+  const jUsed = k => { const L = (JU[k] || []).filter(t => Date.now() - t < 10500); JU[k] = L; return L.length; };
+  const jRoom = k => { const x = RL[k], hdr = x && Date.now() < x.reset ? x.rem - (JFLY[k] || 0) : Infinity; return JCAP[k] ? Math.min(hdr, JCAP[k] - jUsed(k)) : hdr; };
+  const jSoftOk = (k, n) => !JRES[k] || jRoom(k) - (n || 1) >= JRES[k];
+  const JLIM = () => Object.assign(new Error('Jupiter limit kept for your clicks'), { jlim: true });
   async function JF(path, opts, soft) {
     const k = kind(path);
+    if (soft && !jSoftOk(k)) throw JLIM();
     for (let i = 0; ; i++) {
       const h = Object.assign({}, (opts || {}).headers || {}); if (CONF.jupKey) h['x-api-key'] = CONF.jupKey;
-      const r = await fetch(jbase() + path, Object.assign({}, opts || {}, { headers: h }));
+      (JU[k] = JU[k] || []).push(Date.now()); JFLY[k] = (JFLY[k] || 0) + 1;
+      let r; try { r = await fetch(jbase() + path, Object.assign({}, opts || {}, { headers: h })); } finally { JFLY[k]--; }
       const rem = +r.headers.get('x-ratelimit-remaining'), rs = +r.headers.get('x-ratelimit-reset');
       if (rs > 0) RL[k] = { rem: isFinite(rem) ? rem : 0, reset: rs * 1000 };
       if (r.status !== 429 || i >= 2 || soft) return r;
@@ -198,9 +217,9 @@ const SOLX = (() => {
      made the least-tokens-out exactly 0 and pump.fun refuses a buy that accepts 0 tokens. Slippage is used up to 99 % (the least out =
      1 % of the quote: still any price in practice); the panel keeps showing your 100 %. */
   const sbps = o => Math.min(9900, Math.round((+o.slip || 20) * 100));
-  async function quote(inp, out, amount, slipBps, maxAcc) {
+  async function quote(inp, out, amount, slipBps, maxAcc, soft) {   /* soft: a pre-build (3.32.1: never waits, never takes the clicks' share) */
     const u = '/swap/v1/quote?inputMint=' + inp + '&outputMint=' + out + '&amount=' + amount + '&slippageBps=' + slipBps + '&restrictIntermediateTokens=true&maxAccounts=' + (maxAcc || 56);   /* room for our tip + priority fee in one transaction */
-    const r = await JF(u); const j = await r.json().catch(() => null);
+    const r = await JF(u, undefined, soft); const j = await r.json().catch(() => null);
     if (!r.ok || !j || !j.outAmount) throw new Error('no route: ' + String((j && (j.error || j.message)) || r.status).slice(0, 120));
     return j;
   }
@@ -223,7 +242,10 @@ const SOLX = (() => {
   const mevSlot = s => { if (s > 0) { MEV.slot = s; MEV.slotT = Date.now(); } };
   const slotEst = () => { const n = Date.now(); if (MEV.slot && n - MEV.slotT < 5000) return MEV.slot + Math.floor((n - MEV.slotT) / 400); if (MEV.slot2 && n - MEV.slot2T < 15000) return MEV.slot2 + Math.floor((n - MEV.slot2T) / 400); return 0; };
   const leaderAt = s => { const L = MEV.lead; return L && s >= L.start && s < L.start + L.list.length ? L.list[s - L.start] : null; };
-  const badIn = (s, n) => { if (!s) return null; for (let i = 0; i < n; i++) { const l = leaderAt(s + i); if (l && MEV.bad.has(l)) return l; } return null; };
+  /* 3.35.0 (owner 1205: "every trade must go at once, whatever the volume"): a send waits only for the known sandwich validator (the seed,
+     0.1 % of slots). The validators this extension caught itself stay on the list (shown, sandwich check) but never hold a trade: on busy
+     coins honest validators get caught by bots that buy before and sell after, and each hold cost up to 2.4 s */
+  const badIn = (s, n) => { if (!s) return null; for (let i = 0; i < n; i++) { const l = leaderAt(s + i); if (l && l === MEV.seed) return l; } return null; };
   const mevBadNow = () => MEV.on ? badIn(slotEst(), 3) : null;   /* the slot now and the next two (a trade lands in 1-2 slots; the feed can be one behind) */
   async function mevLeaders(url) {   /* the validators of the next ~13 minutes, one call; asked again when it runs short */
     const s0 = slotEst(), L = MEV.lead;
@@ -278,7 +300,7 @@ const SOLX = (() => {
   const PREP = new Map(); const PREP_MS = 8000;   /* a pre-built trade is used for 8 s (price moves inside the slippage; the blockhash lives ~60 s).
      3.12.4: was 4 s with a rebuild every 2.5 s while hovering = ~50-75 Jupiter calls a minute, over the free limit: the hover build failed
      and the click built from scratch (owner 1119: 'sent in 288 ms, not ready'). Now rebuilt every 6 s = ~20 calls a minute. */
-  const pkey = (m, side, x, o, pub) => [pub, m, side, String(x), +o.slip || 20, +o.tip, +o.prio].join('|');   /* per wallet: it pays and signs */
+  const pkey = (m, side, x, o, pub) => [pub, m, side, String(x), +o.slip || 20, +o.tip, +o.prio, baseOf(o)].join('|');   /* 3.33.0: $10 of USDC and 0.01 SOL are both 10,000,000 units */   /* per wallet: it pays and signs */
   /* 3.8.0 (owner 1117, 99fes..pump "no route"): a pump.fun curve quoted in another meme coin (GTAVI). Jupiter has SOL -> GTAVI and GTAVI ->
      coin but will not chain them through a meme coin. We put both routes in one transaction: all or nothing. The second leg spends a fixed
      amount, 98 % of what the first is quoted to give (the first leg's output moves with other trades in the same block); the ~2 % rest stays
@@ -291,9 +313,11 @@ const SOLX = (() => {
   /* the SOL <-> quote-coin leg: its best pool may need many accounts (a DLMM ~64) and both routes share 1232 bytes, so it is quoted at a few
      account caps at once, best output first; the coin leg (its pump.fun curve / pool) fits in 40 */
   const SOL_LEG = [64, 56, 48, 40, 32];   /* 3.9.9: 32 too, one more chance for both legs to fit one transaction */
-  async function solLegs(inp, out, amt, slipBps) {
-    const rs = await Promise.all(SOL_LEG.map(n => quote(inp, out, amt, slipBps, n).catch(() => null))), seen = new Set(), L = [];
+  async function solLegs(inp, out, amt, slipBps, soft) {
+    let lim = null;
+    const rs = await Promise.all(SOL_LEG.map(n => quote(inp, out, amt, slipBps, n, soft).catch(e => { if (e && e.jlim) lim = e; return null; }))), seen = new Set(), L = [];
     for (const q of rs) { if (!q) continue; const k = (q.routePlan || []).map(r => (r.swapInfo || {}).ammKey).join(); if (!seen.has(k)) { seen.add(k); L.push(q); } }
+    if (lim && soft) throw lim;   /* 3.32.1: a pre-build that could not ask every cap does not pick from a partial list */
     if (!L.length) throw new Error('no route: No routes found between SOL and the quote coin');
     return L.sort((a, b) => Number(b.outAmount) - Number(a.outAmount));
   }
@@ -306,23 +330,26 @@ const SOLX = (() => {
     if (!pg) return 0n; const [a] = await accs([await ata(pub, pg, qm)], url); return a && a.data.length >= 72 ? u64(a.data, 64) : 0n;
   }
   async function viaQuote(side, m, x, slipBps, qm, o, pub, url, soft) {
+    const B = baseOf(o);   /* 3.33.0: SOL, or the dollar coin the trade is in */
     const heldP = Promise.resolve(0n);   /* 3.29.14: the ledger route spends what the first leg gives, not a fixed amount: no change to add */
     let held = 0n;
     const keep = q => { const v = BigInt(q.outAmount); if (v <= 0n) throw new Error('no route: the quote coin leg gives nothing'); return v.toString(); };   /* 3.29.14: quoted for all of it */
     const pairs = [];   /* [q1, q2] in order of preference */
     let fullP = null;   /* 3.29.8: the second leg with no account limit (what two separate transactions get) */
-    if (side === 'buy') { const [L, h] = await Promise.all([solLegs(WSOL, qm, String(x), slipBps), heldP]); held = h; for (const q1 of L) pairs.push([q1, null]); fullP = quote(qm, m, keep(L[0]), slipBps).catch(() => null); }
-    else { const [q1, h] = await Promise.all([quote(m, qm, String(x), slipBps, LEG_ACC), heldP]); held = h; fullP = quote(qm, WSOL, keep(q1), slipBps).catch(() => null); for (const q2 of await solLegs(qm, WSOL, keep(q1), slipBps)) pairs.push([q1, q2]); }
+    const fq = p => p.then(q => ({ q }), e => ({ e }));   /* 3.32.1: settled later; a pre-build refused it -> the build stops (the 95 % check below is never skipped) */
+    if (side === 'buy') { const [L, h] = await Promise.all([solLegs(B, qm, String(x), slipBps, soft), heldP]); held = h; for (const q1 of L) pairs.push([q1, null]); fullP = fq(quote(qm, m, keep(L[0]), slipBps, undefined, soft)); }
+    else { const [q1, h] = await Promise.all([quote(m, qm, String(x), slipBps, LEG_ACC, soft), heldP]); held = h; fullP = fq(quote(qm, B, keep(q1), slipBps, undefined, soft)); const L = await solLegs(qm, B, keep(q1), slipBps, soft); for (const q2 of L) pairs.push([q1, q2]); }
     /* 3.9.9 (owner 1118: "5 s to sell"): every candidate is built at the same time (was one after another, ~0.3 s per miss), the first
-       that fits one transaction in order of output wins */
+       that fits one transaction in order of output wins. 3.32.1: a pre-build tries them one after another until one fits (it is not waited for) */
     const SIZE = /too big|too many accounts/;
-    const built = await Promise.all(pairs.slice(0, 5).map(async ([q1, q2]) => {
-      try { if (!q2) q2 = await quote(qm, m, keep(q1), slipBps, LEG_ACC); return { q1, q2, b: await jupIx(q1, pub, o, url, soft, q2) }; } catch (e) { return { e }; }
-    }));
+    const one = async ([q1, q2]) => { try { if (!q2) q2 = await quote(qm, m, keep(q1), slipBps, LEG_ACC, soft); return { q1, q2, b: await jupIx(q1, pub, o, url, soft, q2) }; } catch (e) { return { e }; } };
+    let built = [];
+    if (soft) { for (const p of pairs.slice(0, 5)) { const r = await one(p); built.push(r); if (r.b || (r.e && !SIZE.test(String(r.e.message)))) break; } }
+    else built = await Promise.all(pairs.slice(0, 5).map(one));
     const ok = built.find(r => r.b);
     /* 3.29.8 (owner 1123 lost ~0.89 SOL: jackat -> JACKET -> SOL in one transaction, the 40-account second leg went through a tiny Meteora pool,
        0.038 SOL where the free route gave 0.926): the one-transaction route more than 5 % under the free one -> two transactions */
-    const full = await fullP;
+    const fr = await fullP; if (fr.e && fr.e.jlim) throw fr.e; const full = fr.q || null;
     if (ok && full && BigInt(ok.q2.outAmount) * 100n < BigInt(full.outAmount) * 95n) { const e = new Error('TWOTX'); e.two = true; e.q1 = null; throw e;   /* 3.29.9: step 1 quoted again with no account limit (the squeezed one gave ~52 % on a buy) */ }
     if (ok) {
       const { q1, q2, b } = ok;
@@ -335,30 +362,45 @@ const SOLX = (() => {
     if (!hard && last && !soft) { const e = new Error('TWOTX'); e.two = true; e.q1 = null; throw e; }   /* trade() goes in two steps, with this first leg */
     throw last || new Error('no route');
   }
+  async function fitSmaller(side, B, m, x, slipBps, pub, o, url, soft) {
+    const one = async cap => { const q = side === 'buy' ? await quote(B, m, String(x), slipBps, cap, soft) : await quote(m, B, String(x), slipBps, cap, soft);
+      const b = await jupIx(q, pub, o, url, soft); return { q, msg: b.msg, tip: b.tip, t: Date.now() }; };
+    const R = (await Promise.all([40, 30, 22].map(c => one(c).catch(() => null)))).filter(Boolean);
+    return R.length ? R.reduce((a, b) => BigInt(b.q.outAmount) > BigInt(a.q.outAmount) ? b : a) : null;
+  }
   async function jupMake(side, m, x, o, pub, url, soft, qm) {   /* x = lamports in (buy) or tokens in (sell) -> {q, msg | raw, tip, t}; qm: the coin's quote token */
     const slipBps = sbps(o);
-    if (qm && qm !== WSOL && NOQ.get(m) > Date.now() - 60000) return viaQuote(side, m, x, slipBps, qm, o, pub, url, soft);   /* known: no direct route */
+    /* 3.33.0: B = what the buy spends / the sell gives (SOL, USDC or USD1; x of a buy is then in its units). vq = the coin's quote token is a
+       step of its own: never SOL in a dollar trade (Jupiter's direct route goes through SOL by itself), never the dollar coin itself */
+    const B = baseOf(o), vq = !!qm && qm !== WSOL && qm !== B, nk = B === WSOL ? m : m + '|' + B;
+    if (vq && NOQ.get(nk) > Date.now() - 60000) return viaQuote(side, m, x, slipBps, qm, o, pub, url, soft);   /* known: no direct route */
     /* a brand-new coin (seen 1116: a pump.fun curve quoted in another token) is quoted by Jupiter a few seconds before its swap builder
        knows the coin's token program ("Missing token program for <mint>"): a trade asks again for up to ~4 s instead of failing */
     /* 3.29.10 (route gate 1123: a direct buy gave 6 % fewer tokens than going through the coin's quote token): for such coins the two-leg
        price is asked at the same time as the direct one; clearly better (2 %+) -> the quote-token route */
-    const estP = qm && qm !== WSOL ? (async () => { const a = await quote(side === 'buy' ? WSOL : m, qm, String(x), slipBps);
-      return quote(qm, side === 'buy' ? m : WSOL, String(BigInt(Math.floor(Number(a.outAmount) * 0.98))), slipBps); })().catch(() => null) : null;
+    const estP = vq ? (async () => { const a = await quote(side === 'buy' ? B : m, qm, String(x), slipBps, undefined, soft);
+      return quote(qm, side === 'buy' ? m : B, String(BigInt(Math.floor(Number(a.outAmount) * 0.98))), slipBps, undefined, soft); })().catch(e => e && e.jlim ? { jlim: e } : null) : null;
     for (let i = 0; ; i++) {
       let q;
-      try { q = side === 'buy' ? await quote(WSOL, m, String(x), slipBps) : await quote(m, WSOL, String(x), slipBps); }
-      catch (e) { if (!(qm && qm !== WSOL && NOROUTE.test(String(e.message)))) throw e; NOQ.set(m, Date.now()); if (NOQ.size > 500) NOQ.clear(); return viaQuote(side, m, x, slipBps, qm, o, pub, url, soft); }
+      try { q = side === 'buy' ? await quote(B, m, String(x), slipBps, undefined, soft) : await quote(m, B, String(x), slipBps, undefined, soft); }
+      catch (e) { if (B !== WSOL && NOROUTE.test(String(e.message)) && !vq) throw new Error('no ' + SUSD[B].sym + ' route for this coin yet: buy or sell it in SOL'); if (!(vq && NOROUTE.test(String(e.message)))) throw e; NOQ.set(nk, Date.now()); if (NOQ.size > 500) NOQ.clear(); return viaQuote(side, m, x, slipBps, qm, o, pub, url, soft); }
       /* 3.29.6 (owner 1123, a USD-quoted pump.fun coin: "price impact 93 % is too high" on a $70 sell): the direct route went through a dead
          pool. Over 5 % impact: the route through the coin's quote token is tried too and the one that gives more wins; none in one
          transaction and the direct one is unusable -> two steps */
-      const imp0 = (+q.priceImpactPct || 0) * 100, est = estP ? await estP : null, better = k => !!est && BigInt(est.outAmount) * 100n > BigInt(q.outAmount) * BigInt(k);
-      if (qm && qm !== WSOL && (imp0 > 5 || better(102))) {
-        try { const v = await viaQuote(side, m, x, slipBps, qm, o, pub, url, soft); if (BigInt(v.q.outAmount) > BigInt(q.outAmount)) { NOQ.set(m, Date.now()); if (NOQ.size > 500) NOQ.clear(); return v; } }
-        catch (e) { if (imp0 > MAX_IMPACT || better(105)) { NOQ.set(m, Date.now()); if (e.two || soft) throw e; } }   /* a hover never pre-builds the dead direct route */
+      const est = estP ? await estP : null; if (est && est.jlim) throw est.jlim;   /* 3.32.1: a pre-build that could not compare does not build */
+      const imp0 = (+q.priceImpactPct || 0) * 100, better = k => !!est && BigInt(est.outAmount) * 100n > BigInt(q.outAmount) * BigInt(k);
+      if (vq && (imp0 > 5 || better(102))) {
+        try { const v = await viaQuote(side, m, x, slipBps, qm, o, pub, url, soft); if (BigInt(v.q.outAmount) > BigInt(q.outAmount)) { NOQ.set(nk, Date.now()); if (NOQ.size > 500) NOQ.clear(); return v; } }
+        catch (e) { if (soft && e && e.jlim) throw e; if (imp0 > MAX_IMPACT || better(105)) { NOQ.set(nk, Date.now()); if (e.two || soft) throw e; } }   /* a hover never pre-builds the dead direct route */
       }
       let e1;
       try { const b = await jupIx(q, pub, o, url, soft); return { q, msg: b.msg, tip: b.tip, t: Date.now() }; }
-      catch (e) { if (soft || e.vet) throw e; e1 = e; }
+      catch (e) {
+        if (e.vet) throw e;
+        /* 3.35.0 (owner 1205: "my trades must always go through"): a route over Solana's 1232 bytes is asked again with fewer accounts
+           (40 / 30 / 22 at once) and the best one that fits is used; before, it fell to Jupiter's own transaction, as big, and nobody took it */
+        if (/too big/.test(String(e.message))) { const f = await fitSmaller(side, B, m, x, slipBps, pub, o, url, soft); if (f) return f; }
+        if (soft) throw e; e1 = e; }
       const fresh = NEWCOIN.test(String(e1 && e1.message));
       if (fresh && i < 4) { if (o._lap) o._lap.nc = i + 1; await sleep(900); continue; }
       const tip = Math.round(Math.min(TIP_MAX, Math.max(0, +o.tip >= 0 ? +o.tip : TIP_DEF)) * 1e9);
@@ -370,19 +412,21 @@ const SOLX = (() => {
     const side = o.side === 'sell' ? 'sell' : 'buy', m = await mintOf(o.a, url, o.isMint);
     let st = null; try { st = await pumpState(m, pub, url, 800); } catch (_) {}
     warmSender(); blockhash(url).catch(() => {}); feeRefresh(st ? ((PL.get(st.mint) || {}).pool || st.bc) : null, url).catch(() => {});
-    if (st && st.native) { await pumpConf(url); return { native: true }; }   /* a pump.fun curve: made here in ~1 ms at the click */
-    if (qcKnown(st, m)) { await pumpConf(url).catch(() => {}); return { native: true }; }   /* 3.29.21: built at the click (Jupiter + pump.fun in one transaction) */
-    if (poolOk(st)) { await ammConf(url).catch(() => {}); if (!st.live) { try { const P = await poolState(st, url); st.hpool = P; st.hpoolT = Date.now(); } catch (_) {} } return { native: true }; }   /* a PumpSwap pool: built at the click from its reserves (3.12.2: read during the hover, so the click does not wait for them) */
+    const B = baseOf(o), stab = B !== WSOL;   /* 3.33.0: a USDC / USD1 trade always goes through Jupiter: built here, ahead */
+    if (stab) { if (!(PX.v > 0)) solUsd().catch(() => {}); }
+    else if (st && st.native) { await pumpConf(url); return { native: true }; }   /* a pump.fun curve: made here in ~1 ms at the click */
+    else if (qcKnown(st, m)) { await pumpConf(url).catch(() => {}); return { native: true }; }   /* 3.29.21: built at the click (Jupiter + pump.fun in one transaction) */
+    else if (poolOk(st)) { await ammConf(url).catch(() => {}); if (!st.live) { try { const P = await poolState(st, url); st.hpool = P; st.hpoolT = Date.now(); } catch (_) {} } return { native: true }; }   /* a PumpSwap pool: built at the click from its reserves (3.12.2: read during the hover, so the click does not wait for them) */
     let x;
-    if (side === 'buy') { if (!(+o.sol > 0)) return null; x = BigInt(Math.round(+o.sol * 1e9)); }
+    if (side === 'buy') { if (stab) { if (!(+o.usd > 0)) return null; x = BigInt(Math.round(+o.usd * 10 ** SUSD[B].dec)); } else { if (!(+o.sol > 0)) return null; x = BigInt(Math.round(+o.sol * 1e9)); } }
     else { let raw = st ? st.raw : null; if (raw == null) { try { raw = (await tokBal(pub, m, url)).raw; } catch (_) { PMISS.set(pub + '|' + m + '|sell', 'coin data did not come in time'); return null; } } x = sellAmount(raw, +o.pct); if (x <= 0n) return null; }   /* 3.12.18 */
     const k = pkey(m, side, x, o, pub), have = PREP.get(k);
     if (have && (have.p || Date.now() - have.t < PREP_MS - 2000)) return have.p || have;
     const mk = pub + '|' + m + '|' + side;
-    if (rlLeft('ix') <= 5 || rlLeft('quote') <= 20) { PMISS.set(mk, 'Jupiter limit, waited'); return null; }   /* 3.12.18: quotes kept for the click too */
+    if (!jSoftOk('quote', 3) || !jSoftOk('ix', 2)) { PMISS.set(mk, 'Jupiter limit kept for clicks'); return null; }   /* 3.12.18 / 3.32.1: quotes kept for the click */
     const p = jupMake(side, m, x, o, pub, url, true, st && st.curve && st.curve.quote);
     const hold = { p }; PREP.set(k, hold);
-    try { const r = await p; if (PREP.get(k) === hold) PREP.set(k, r); PMISS.delete(mk); return r; } catch (e) { if (PREP.get(k) === hold) PREP.delete(k); if (qcOk(st) && NOJUP.test(String(e && e.message))) { QCN.set(m, Date.now()); return { native: true }; } PMISS.set(mk, 'pre-build failed: ' + String(e.message || e).slice(0, 50)); throw e; }
+    try { const r = await p; if (PREP.get(k) === hold) PREP.set(k, r); PMISS.delete(mk); return r; } catch (e) { if (PREP.get(k) === hold) PREP.delete(k); if (!stab && qcOk(st) && NOJUP.test(String(e && e.message))) { QCN.set(m, Date.now()); return { native: true }; } PMISS.set(mk, 'pre-build failed: ' + String(e.message || e).slice(0, 50)); throw e; }
   }
   /* 3.29.14 (owner 1123: "sometimes my sells do not go through"; chain, 3 days: 7 sells were sent while the previous sell of the same coin
      was still landing, sized from the balance before it, and failed with nothing left to sell - 0x1788 / pump 6023).
@@ -419,22 +463,35 @@ const SOLX = (() => {
   async function trade0(o, seed, pub, url) {
     const t0 = Date.now(), jw0 = JW.ms, lap = {}, slip = Math.min(99, +o.slip || 20), tip = Math.min(TIP_MAX, Math.max(0, +o.tip >= 0 ? +o.tip : TIP_DEF)), prio = Math.min(PRIO_MAX, Math.max(0, +o.prio >= 0 ? +o.prio : PRIO_DEF));
     if (!(slip >= 0.1 && slip <= 100)) throw new Error('slippage must be 0.1-100 %');
+    /* 3.33.0: B = the currency of this trade. USDC / USD1: Jupiter only (the pump.fun / PumpSwap / quote-coin builds trade SOL), the buy
+       amount is o.usd dollars, the SOL balance only has to pay the fees, the dollar coin balance is checked (o.haveB, kept by bg.js), and
+       every guard below (price impact, a sell's loss, Exact) measures in SOL at the current SOL price like a SOL trade */
+    const B = baseOf(o), stab = B !== WSOL, bdec = stab ? SUSD[B].dec : 9, bsym = stab ? SUSD[B].sym : 'SOL';
+    if (stab && !(PX.v > 0)) await solUsd().catch(() => {});
+    const toSol = r => !stab ? r / 1e9 : PX.v > 0 ? r / 10 ** bdec / PX.v : null;
     const m = await mintOf(o.a, url, o.isMint);
+    if (stab && USDS[m]) throw new Error('this coin is a dollar coin itself: trade it in SOL');
     const hov = [...PREP.keys()].some(q => q.startsWith(pub + '|' + m + '|' + (o.side === 'sell' ? 'sell' : 'buy') + '|'));   /* 3.12.2: the button was hovered */
     let st = null; try { st = await pumpState(m, pub, url, hov ? (o.side === 'buy' ? 10000 : 3000) : (o.side === 'buy' ? 2500 : 0)); } catch (_) {}
     if (o._avail != null && st) st = Object.assign({}, st, { raw: o._avail, flying: true });   /* 3.29.15: what is left after the sells still landing (the token account is not closed: they may land after this one) */
     lap.st = Date.now() - t0;
-    if (o.native !== false && st && st.native) return nativeTrade(o, st, seed, pub, url, t0, tip);
-    if (o.native !== false && o.pool !== false && poolOk(st)) { try { return await poolTrade(o, st, seed, pub, url, t0, tip); } catch (e) { if (!/^POOLSKIP/.test(String(e.message))) throw e; } }
+    if (!stab && o.native !== false && st && st.native) return nativeTrade(o, st, seed, pub, url, t0, tip);
+    if (!stab && o.native !== false && o.pool !== false && poolOk(st)) { try { return await poolTrade(o, st, seed, pub, url, t0, tip); } catch (e) { if (!/^POOLSKIP/.test(String(e.message))) throw e; } }
     let x, sol = 0;
-    if (o.side === 'buy') { sol = +o.sol; if (!(sol > 0 && sol <= (+o.maxSol || 5))) throw new Error('amount must be above 0 and at most ' + (+o.maxSol || 5) + ' SOL'); x = BigInt(Math.round(sol * 1e9)); }
+    if (o.side === 'buy' && stab) {   /* 3.33.0: your Max buy (SOL) holds for dollar buys too, at the current SOL price */
+      const usd = +o.usd, cap = (+o.maxSol || 5) * (PX.v || 0); if (!(usd > 0)) throw new Error('amount must be above $0');
+      if (cap > 0 && usd > cap) throw new Error('amount must be at most $' + Math.floor(cap) + ' (your max buy, ' + (+o.maxSol || 5) + ' SOL)');
+      x = BigInt(Math.round(usd * 10 ** bdec)); sol = PX.v > 0 ? usd / PX.v : 0;
+      if (o.haveB != null && BigInt(o.haveB) < x) throw new Error('not enough ' + bsym + ': the wallet has $' + (Number(o.haveB) / 10 ** bdec).toFixed(2) + ', this needs $' + usd.toFixed(2));
+    }
+    else if (o.side === 'buy') { sol = +o.sol; if (!(sol > 0 && sol <= (+o.maxSol || 5))) throw new Error('amount must be above 0 and at most ' + (+o.maxSol || 5) + ' SOL'); x = BigInt(Math.round(sol * 1e9)); }
     else if (o.side === 'sell') {
       const pct = +o.pct; if (!(pct > 0 && pct <= 100)) throw new Error('sell percent must be 1-100');
       x = sellAmount(st ? st.raw : o._avail != null ? o._avail : (await tokBal(pub, m, url)).raw, pct); if (x <= 0n) throw new Error('you hold none of this token');
     } else throw new Error('side must be buy or sell');
     lap.st = Date.now() - t0;
     const oo = Object.assign({}, o, { slip, tip, prio, _lap: lap, _spot: o.side === 'sell' ? spotSol(st, x) : null }), k = pkey(m, o.side, x, oo, pub), P = PREP.get(k);
-    const qc = o.native !== false && qcOk(st);
+    const qc = !stab && o.native !== false && qcOk(st);
     if (qc && (o.qc === true || qcKnown(st, m))) { PREP.delete(k); return qcTrade(oo, st, x, seed, pub, url, t0); }   /* 3.29.21: Jupiter has no route for it (o.qc: tests) */
     const miss = P ? '' : PMISS.get(pub + '|' + m + '|' + o.side) || ([...PREP.keys()].some(q => q.startsWith(pub + '|' + m + '|' + o.side + '|')) ? 'amount or fee changed' : 'not hovered long enough');   /* 3.12.4: the real reason (a failed hover build) first */
     PREP.delete(k);   /* taken at once: a second click right after builds its own transaction */
@@ -443,19 +500,21 @@ const SOLX = (() => {
     if (ready && USED.has(ready)) ready = null; if (ready) USED.add(ready);
     const [b, have] = await Promise.all([ready || jupMake(o.side, m, x, oo, pub, url, false, st && st.curve && st.curve.quote).catch(e => { if (e && e.two) return { two: true, q1: e.q1 }; if (qc && NOJUP.test(String(e && e.message))) return { qc: true }; throw e; }),
       o.side === 'buy' && o.live !== false ? (o.have != null ? o.have : (balance(pub, url).catch(() => {}), null)) : null]);   /* 3.12.2: no balance round trip on the click (an unknown balance skips the pre-check; the chain refuses a short wallet anyway) */
-    if (have != null && have / 1e9 < sol + tip + prio + FEE_RESERVE) throw new Error('not enough SOL: the wallet has ' + (have / 1e9).toFixed(4) + ', this needs about ' + (sol + tip + prio + FEE_RESERVE).toFixed(4));
+    { const ns = stab ? 0 : sol;   /* 3.33.0: a dollar buy needs SOL only for its fees */
+      if (have != null && have / 1e9 < ns + tip + prio + FEE_RESERVE) throw new Error('not enough SOL' + (stab ? ' for the fees' : '') + ': the wallet has ' + (have / 1e9).toFixed(4) + ', this needs about ' + (ns + tip + prio + FEE_RESERVE).toFixed(4)); }
     lap.route = Date.now() - t0 - lap.st;
     if (b.qc) { QCN.set(m, Date.now()); if (QCN.size > 500) QCN.clear(); return qcTrade(oo, st, x, seed, pub, url, t0); }
     if (b.two) return twoStep(o.side, m, x, Math.round(slip * 100), st.curve.quote, oo, seed, pub, url, t0, b.q1);
     let imp = (+b.q.priceImpactPct || 0) * 100;
     { const out = +b.q.outAmount, v = o.side === 'sell' ? oo._spot : (out > 0 ? spotSol(st, BigInt(b.q.outAmount)) : null);   /* 3.29.6: ours when we know the price */
-      const own = o.side === 'sell' ? (v > 0 && out > 0 ? (1 - out / 1e9 / v) * 100 : null) : (v > 0 && sol > 0 ? (1 - v / sol) * 100 : null);
+      const so = out > 0 ? toSol(out) : null, own = o.side === 'sell' ? (v > 0 && so > 0 ? (1 - so / v) * 100 : null) : (v > 0 && sol > 0 ? (1 - v / sol) * 100 : null);
       if (own != null && isFinite(own)) imp = Math.max(0, own); else if (o.side === 'sell') imp = 0; }   /* 3.29.8: a sell is refused only on a loss we measured ourselves */
-    if (imp > MAX_IMPACT) throw new Error(o.side === 'sell' ? 'this route would lose ' + imp.toFixed(0) + ' % of the position (only ' + (+b.q.outAmount / 1e9).toFixed(4) + ' SOL back): not sold' : 'price impact ' + imp.toFixed(0) + ' % is too high');
+    if (imp > MAX_IMPACT) throw new Error(o.side === 'sell' ? 'this route would lose ' + imp.toFixed(0) + ' % of the position (only ' + (stab ? '$' + (+b.q.outAmount / 10 ** bdec).toFixed(2) + ' ' + bsym : (+b.q.outAmount / 1e9).toFixed(4) + ' SOL') + ' back): not sold' : 'price impact ' + imp.toFixed(0) + ' % is too high');
     /* 3.12.22 Exact: a route quoted after the click (Jupiter, a coin paired to USDC / another coin) is checked against the MC the panel showed at
        the click; allowed = the Exact % + the route's own price impact + 1.5 % for pool fees. Further = not sent (owner 1120: 170K -> 182K) */
-    if (o.exact && +o.mcClick > 0 && st && st.supply > 0n && +b.q.inAmount > 0 && +b.q.outAmount > 0) {
-      const qi = +b.q.inAmount, qo = +b.q.outAmount, mcq = (o.side === 'sell' ? qo / qi : qi / qo) * Number(st.supply) / 1e9;
+    const bDiv = stab ? (PX.v > 0 ? 10 ** bdec * PX.v : 0) : 1e9;   /* 3.33.0: a price in the dollar coin's units -> SOL */
+    if (o.exact && +o.mcClick > 0 && st && st.supply > 0n && +b.q.inAmount > 0 && +b.q.outAmount > 0 && bDiv > 0) {
+      const qi = +b.q.inAmount, qo = +b.q.outAmount, mcq = (o.side === 'sell' ? qo / qi : qi / qo) * Number(st.supply) / bDiv;
       const mv = o.side === 'buy' ? mcq / o.mcClick - 1 : 1 - mcq / o.mcClick, allow = slip / 100 + Math.abs(imp) / 100 + 0.015;
       if (mv > allow) { const u = PX.v > 0 ? PX.v : 0, f = v => u ? '$' + (v * u >= 1e6 ? (v * u / 1e6).toFixed(2) + 'M' : (v * u / 1e3).toFixed(1) + 'K') : v.toFixed(0) + ' SOL';
         throw new Error('Exact: the price moved ' + (mv * 100).toFixed(1) + '% since your click (MC ' + f(+o.mcClick) + ' → ' + f(mcq) + '), not ' + (o.side === 'buy' ? 'bought' : 'sold') + '. Click again at the new price or turn Exact off'); }
@@ -465,7 +524,8 @@ const SOLX = (() => {
     else { const [signed, s2] = await signTx(b.raw, seed, pub); tx64 = b64(signed); sig = s2; }
     lap.sign = Date.now() - t0 - lap.st - lap.route; lap.wait = JW.ms - jw0; lap.legs = (b.q && b.q.legs) || 1; lap.raw = !b.msg;
     const res = { ok: true, side: o.side, mint: m, sig, amt: o.side === 'sell' ? String(x) : undefined, impact: +imp.toFixed(2), tip: b.tip / 1e9, prio, pre: !!ready, miss: ready ? '' : miss, lap, fast: !!b.msg, route: (b.q.routePlan || []).map(r => (r.swapInfo || {}).label), tx64 };
-    if (st && st.supply > 0n) { const qi = +b.q.inAmount, qo = +b.q.outAmount; const px = o.side === 'sell' ? qo / qi : qi / qo; if (px > 0 && isFinite(px)) { res.mc0 = px * Number(st.supply) / 1e9; res.sup = st.supply.toString(); res.mcq = true; } }
+    if (st && st.supply > 0n && bDiv > 0) { const qi = +b.q.inAmount, qo = +b.q.outAmount; const px = o.side === 'sell' ? qo / qi : qi / qo; if (px > 0 && isFinite(px)) { res.mc0 = px * Number(st.supply) / bDiv; res.sup = st.supply.toString(); res.mcq = true; } }
+    if (stab) { res.base = B; res.sym = bsym; if (o.side === 'buy') res.usd = +o.usd; }
     if (o.live === false) {
       const v = ((await rpc('simulateTransaction', [tx64, { encoding: 'base64', sigVerify: true, commitment: 'processed' }], url)) || {}).value || {};
       Object.assign(res, { sent: false, sim_err: v.err || null, cu: v.unitsConsumed });
@@ -646,9 +706,10 @@ const SOLX = (() => {
      two: SOL -> quote coin (or coin -> quote coin), wait until it lands, then exactly what arrived -> coin (or SOL). Slower (~1-2 s more) and
      not all-or-nothing: if the second step fails, the quote coin stays in the wallet and the error says so. */
   async function twoStep(side, m, x, slipBps, qm, o, seed, pub, url, t0, pq1) {
-    const q1 = pq1 && pq1.inAmount === String(x) ? pq1 : side === 'buy' ? await quote(WSOL, qm, String(x), slipBps) : await quote(m, qm, String(x), slipBps);
+    const B = baseOf(o), rB = baseRate(B), bx = B === WSOL ? {} : { base: B, sym: SUSD[B].sym, usd: side === 'buy' ? +o.usd : undefined };   /* 3.33.0 */
+    const q1 = pq1 && pq1.inAmount === String(x) ? pq1 : side === 'buy' ? await quote(B, qm, String(x), slipBps) : await quote(m, qm, String(x), slipBps);
     let imp1 = (+q1.priceImpactPct || 0) * 100;
-    { const rate = quoteRateCached(qm), base = side === 'buy' ? Number(x) : (+o._spot || 0) * 1e9;   /* 3.29.6: step 1 measured from our prices (lamports per quote unit) */
+    { const rate = quoteRateCached(qm), base = side === 'buy' ? Number(x) * (rB || 0) : (+o._spot || 0) * 1e9;   /* 3.29.6: step 1 measured from our prices (lamports per quote unit) */
       if (rate > 0 && base > 0 && +q1.outAmount > 0) imp1 = Math.max(0, (1 - Number(q1.outAmount) * rate / base) * 100); else if (side === 'sell') imp1 = 0; }
     if (imp1 > MAX_IMPACT) throw new Error('price impact ' + imp1.toFixed(0) + ' % is too high');
     const [[mi], b1] = await Promise.all([accs([qm], url), jupIx(q1, pub, o, url, false)]); if (!mi || !TOKEN_PROGS.includes(mi.owner)) throw new Error('quote coin not found');
@@ -656,12 +717,12 @@ const SOLX = (() => {
     const [before, sg1] = await Promise.all([held(), sign(seed, b1.msg)]), tx1 = b64(cat(Uint8Array.of(1), sg1, b1.msg)), sig1 = b58e(sg1);
     if (o.live === false) {   /* test mode: only the first step can be simulated (the second spends what it gives) */
       const v = ((await rpc('simulateTransaction', [tx1, { encoding: 'base64', sigVerify: true, commitment: 'processed' }], url)) || {}).value || {};
-      return { ok: true, side, mint: m, sig: sig1, sent: false, sim_err: v.err || null, cu: v.unitsConsumed, tip: b1.tip / 1e9, prio: o.prio, route: (q1.routePlan || []).map(r => (r.swapInfo || {}).label), steps: 2, ms: Date.now() - t0 };
+      return Object.assign({ ok: true, side, mint: m, sig: sig1, sent: false, sim_err: v.err || null, cu: v.unitsConsumed, tip: b1.tip / 1e9, prio: o.prio, route: (q1.routePlan || []).map(r => (r.swapInfo || {}).label), steps: 2, ms: Date.now() - t0 }, bx);
     }
     await sendFast(tx1, url, b1.tip >= 5000 ? b1.tip : 0);
     /* 3.9.9: step 2 is built now, for what step 1 is quoted to give, while step 1 lands; it goes the moment the coins arrive when they
        are that amount up to 1 % more (else it is built again for exactly what arrived). The balance is read every 150 ms. */
-    const leg2 = n => side === 'buy' ? quote(qm, m, n.toString(), slipBps) : quote(qm, WSOL, n.toString(), slipBps);
+    const leg2 = n => side === 'buy' ? quote(qm, m, n.toString(), slipBps) : quote(qm, B, n.toString(), slipBps);
     const pre = (async () => { const amt = BigInt(q1.outAmount), q2 = await leg2(amt), b2 = await jupIx(q2, pub, o, url, false), sg = await sign(seed, b2.msg);
       return { amt, q2, msg2: b2.msg, tip2: b2.tip, tx64: b64(cat(Uint8Array.of(1), sg, b2.msg)), sig: b58e(sg) }; })().catch(() => null);
     let got = 0n;
@@ -683,10 +744,10 @@ const SOLX = (() => {
         else { const [signed, s2] = await signTx(raw2, seed, pub); tx64 = b64(signed); sig = s2; }
       }
       { const rate = quoteRateCached(qm), exp = Number(got) * (rate || 0);   /* 3.29.8 */
-        if (side === 'sell' && exp > 0 && Number(q2.outAmount) < exp * (1 - MAX_IMPACT / 100)) throw new Error('its route gives only ' + (Number(q2.outAmount) / 1e9).toFixed(4) + ' SOL for ' + (exp / 1e9).toFixed(4) + ' SOL of the quote coin, not sent'); }
+        if (side === 'sell' && exp > 0 && rB > 0 && Number(q2.outAmount) * rB < exp * (1 - MAX_IMPACT / 100)) throw new Error('its route gives only ' + (Number(q2.outAmount) * rB / 1e9).toFixed(4) + ' SOL worth for ' + (exp / 1e9).toFixed(4) + ' SOL of the quote coin, not sent'); }
       const via = msg2 ? await sendFast(tx64, url, tip2 >= 5000 ? tip2 : 0) : await sendAll(tx64, url);
-      return { ok: true, side, mint: m, sig, sig1, steps: 2, sent: true, via, tx64, impact: +(imp1 + (+q2.priceImpactPct || 0) * 100).toFixed(2), tip: tip2 / 1e9, tip1: b1.tip / 1e9, prio: o.prio,
-        fast: !!msg2, route: [...(q1.routePlan || []), ...(q2.routePlan || [])].map(r => (r.swapInfo || {}).label), ms: Date.now() - t0 };
+      return Object.assign({ ok: true, side, mint: m, sig, sig1, steps: 2, sent: true, via, tx64, impact: +(imp1 + (+q2.priceImpactPct || 0) * 100).toFixed(2), tip: tip2 / 1e9, tip1: b1.tip / 1e9, prio: o.prio,
+        fast: !!msg2, route: [...(q1.routePlan || []), ...(q2.routePlan || [])].map(r => (r.swapInfo || {}).label), ms: Date.now() - t0 }, bx);
     } catch (e) { throw new Error('step 2 of 2 failed: ' + String(e.message || e).slice(0, 80) + '. The quote coin from step 1 is in your wallet'); }
   }
   async function txStatus(sig, url) {
@@ -811,10 +872,13 @@ const SOLX = (() => {
     const mine = L => (L || []).filter(b => b.owner === pub && b.mint === mint);
     const pre = mine(m.preTokenBalances), post = mine(m.postTokenBalances);
     const sum = L => L.reduce((a, b) => a + BigInt((b.uiTokenAmount || {}).amount || 0), 0n);
+    /* 3.33.0: the wallet's dollar coins (USDC / USDT / USD1) in the same transaction, in $ (+ in, - out): a trade paid with them, made here
+       or on the host site (owner 1205: a $50 USDC buy on Axiom showed Bought 0.0027 SOL and PnL +35620 %) */
+    let usd = 0; if (!USDS[mint]) for (const um in USDS) { const f = L => (L || []).filter(b => b.owner === pub && b.mint === um), dd = sum(f(m.postTokenBalances)) - sum(f(m.preTokenBalances)); if (dd) usd += Number(dd) / 10 ** USDS[um].dec; }
     let rent = 0; for (const b of post) if (!pre.some(x => x.accountIndex === b.accountIndex)) rent += m.postBalances[b.accountIndex] || 0;   /* a token account made by this trade */
     let back = 0; for (const b of pre) if (!post.some(x => x.accountIndex === b.accountIndex)) back += Math.max(0, (m.preBalances[b.accountIndex] || 0) - (m.postBalances[b.accountIndex] || 0));   /* closed: its rent came back */
     const dec = (post[0] || pre[0] || {}).uiTokenAmount ? (post[0] || pre[0]).uiTokenAmount.decimals : null;
-    return { failed: false, payer: wi === 0, d, fee, base: Math.min(base, fee), tip, plat, rent, back, tok: (sum(post) - sum(pre)).toString(), dec, t: (r.blockTime || 0) * 1000 };
+    return { failed: false, payer: wi === 0, d, fee, base: Math.min(base, fee), tip, plat, rent, back, tok: (sum(post) - sum(pre)).toString(), dec, usd, t: (r.blockTime || 0) * 1000 };
   }
   const PX = { v: null, t: 0 };
   async function solUsd() {   /* cached a minute: the panel must not eat the trade's share of the rate limit */
@@ -826,7 +890,7 @@ const SOLX = (() => {
      Jito tips, holding = what the current balance sells for now; pnl = sold + holding - bought - gas */
   /* like the terminals: pnl leaves gas (network + priority + tips) out; net = pnl - gas. Axiom's 1 % is already inside bought / sold.
      rent = the token account's deposit still held (it comes back when the account is closed), not a cost. */
-  function pnlOf(L, holdingSol) {
+  function pnlOf(L, holdingSol, pxNow) {
     /* 3.12.25 (owner 1120, FMWY: 'I did not buy for 2.7 SOL'): re-buys paid with what an earlier sell brought back were added to Bought
        (9 buys = 2.7 SOL while at most 1.45 SOL of his was ever in the coin). Bought = the most SOL in the coin at once (your real stake),
        Sold = what came back on top of the re-buys; PnL unchanged. The plain sums stay in buyAll / sellAll. */
@@ -834,9 +898,13 @@ const SOLX = (() => {
        Sold 1.532 = the 7 sells less 7 x 0.002): Axiom counts the network fee, the priority fee and the tip inside Bought / Sold (what left /
        reached the wallet; the token account's rent apart) and its % is PnL / all bought. HAKI does the same now, so PnL and % read as on
        Axiom; gas stays as the breakdown. fly = trades that landed and are not booked yet (bg.js pnlFly: counted at the current price). */
+    /* 3.33.0 the same in dollars (owner 1205, trading in USDC / USD1 "like Axiom"): each trade at its own $ (a dollar-coin trade: what it
+       paid / got; a SOL trade: its SOL x the SOL price when it was booked, e.px; older ones x today's), the holding at today's SOL price */
+    const px0 = +pxNow > 0 ? +pxNow : PX.v > 0 ? PX.v : 0; let bU = 0, sU = 0, gU = 0, n0U = 0, peakU = 0;
     let bought = 0, sold = 0, gas = 0, base = 0, prio = 0, tip = 0, plat = 0, rent = 0, nb = 0, ns = 0, split = true, net0 = 0, peak = 0, fly = 0;
     for (const e of (L || []).slice().sort((x, y) => (x.t || 0) - (y.t || 0))) {
-      const g = +e.gas || 0;
+      const g = +e.gas || 0, p = +e.px > 0 ? +e.px : px0, u = e.usd != null && isFinite(+e.usd) ? +e.usd : (+e.sol || 0) * p;
+      gU += g * p; if (e.side === 'buy') { const s = u + g * p; bU += s; n0U += s; if (n0U > peakU) peakU = n0U; } else { const s = u - g * p; sU += s; n0U -= s; }
       if (e.side === 'buy') { const s = e.sol + g; bought += s; nb++; net0 += s; if (net0 > peak) peak = net0; } else { const s = e.sol - g; sold += s; ns++; net0 -= s; }
       gas += g; if (e.fly) fly++; plat += e.plat || 0; rent += (e.rent || 0) - (e.back || 0);
       if (e.fee != null) { base += e.base || 0; prio += Math.max(0, e.fee - (e.base || 0)); tip += e.tip || 0; } else split = false;
@@ -844,8 +912,11 @@ const SOLX = (() => {
     const hold = +holdingSol || 0, pnl = sold + hold - bought, net = pnl, buyAll = bought, sellAll = sold, pct = buyAll > 0 ? pnl / buyAll * 100 : null;
     if (peak > 0 && peak < bought) { sold -= bought - peak; bought = peak; }
     if (sold < 1e-9) sold = 0;   /* 3.29.14 (owner 1123, "Sold -0.0000"): sells re-bought in full leave net back 0, the float rest showed as -0.0000 */
+    let usd = null;
+    if (px0 > 0) { const hU = hold * px0, pU = sU + hU - bU, aU = bU; if (peakU > 0 && peakU < bU) { sU -= bU - peakU; bU = peakU; } if (sU < 1e-6) sU = 0;
+      usd = { bought: bU, sold: sU, buyAll: aU, hold: hU, pnl: pU, pct: aU > 0 ? pU / aU * 100 : null, gas: gU, px: px0 }; }
     return { bought, sold, buyAll, sellAll, gas, hold, pnl, pct, net, netPct: pct,
-      base, prio, tip, plat, rent: Math.max(0, rent), split, nb, ns, fly };
+      base, prio, tip, plat, rent: Math.max(0, rent), split, nb, ns, fly, usd };
   }
 
   /* ---- pump.fun bonding curve built right here (no Jupiter, no rate limit): buy_exact_quote_in_v3 / sell_v3 for SOL-quoted curves,
@@ -1245,6 +1316,7 @@ const SOLX = (() => {
     const v = (usdRaw / 10 ** (a.decimals != null ? a.decimals : 6)) / (s.usdPrice / 1e9); QR.set(q, { v, t: Date.now() }); PX.v = s.usdPrice; PX.t = Date.now(); return v;
   }
   const quoteRateCached = q => q === WSOL ? 1 : (QR.get(q) || {}).v;
+  const baseRate = b => b === WSOL ? 1 : PX.v > 0 && SUSD[b] ? 1e9 / (PX.v * 10 ** SUSD[b].dec) : null;   /* 3.33.0: lamports per smallest unit of USDC / USD1 ($1) */
   const AC = { t: 0, v: null, p: null };
   async function ammConf(url) {   /* PumpSwap fee table: by market cap for SOL pools, a stable table for USD quotes, a flat one for the rest */
     if (AC.v && Date.now() - AC.t < 600000) return AC.v;
@@ -1728,6 +1800,19 @@ const SOLX = (() => {
     const msg = compile(from, [cuLimit(20000), cuPrice(20000), ix, mo], await blockhash.refresh(url)), sg = await sign(seed, msg);
     return sendWait(b64(cat(Uint8Array.of(1), sg, msg)), url);
   }
+  /* 3.36.0 (owner 1205, Split / Consolidate of the coin like the reference): the coin's tokens between your own wallets. The receiver's
+     token account is made if it is missing (the sender pays its rent); close = the sender's emptied account is closed, its rent comes back */
+  async function moveTok(seed, from, to, mint, raw, url, close) {
+    const [mi] = await accs([mint], url); if (!mi || !TOKEN_PROGS.includes(mi.owner) || mi.data.length < 45) throw new Error('not a token');
+    if (!(BigInt(raw) > 0n)) throw new Error('nothing to move');
+    const prog = mi.owner, dec = mi.data[44], [src, dst] = await Promise.all([ata(from, prog, mint), ata(to, prog, mint)]);
+    const ixs = [cuLimit(close ? 70000 : 60000), cuPrice(200000),
+      { prog: ATAP, keys: [[from, true, true], [dst, false, true], [to, false, false], [mint, false, false], [SYS, false, false], [prog, false, false]], data: Uint8Array.of(1) },
+      { prog, keys: [[src, false, true], [mint, false, false], [dst, false, true], [from, true, false]], data: cat(Uint8Array.of(12), le(raw, 8), Uint8Array.of(dec)) }];
+    if (close) ixs.push({ prog, keys: [[src, false, true], [from, false, true], [from, true, false]], data: Uint8Array.of(9) });
+    const msg = compile(from, ixs, await blockhash.refresh(url)), sg = await sign(seed, msg);
+    return sendWait(b64(cat(Uint8Array.of(1), sg, msg)), url);
+  }
   async function moveSol(seed, from, to, lamports, url) {
     const ix = { prog: SYS, keys: [[from, true, true], [to, false, true]], data: cat(le(2, 4), le(lamports, 8)) };
     const msg = compile(from, [cuLimit(1000), cuPrice(20000), ix], await blockhash.refresh(url)), sg = await sign(seed, msg);
@@ -1786,7 +1871,7 @@ const SOLX = (() => {
     if (A.tp.on && !f.tp && (byMc(A.tp) ? m && m.now >= A.tp.mc && m.entry < A.tp.mc : x >= 1 + A.tp.at / 100)) return ['tp', A.tp.pct, byMc(A.tp) ? 'Take profit at MC $' + kmc(A.tp.mc) : 'Take profit +' + A.tp.at + '%'];
     return null;
   }
-  return { paySol, bridgeQuote, bridgeMsg, bridgeSend, bridgeStatus, RG, MEV, mevSlot, mevLeaders, mevBadNow, sandwichOf, mevHeld: g => MEVH.get(g) || null, mevBad: l => { if (l) MEV.bad.add(l); }, mevSet: L => { MEV.bad = new Set([MEV.seed, ...(L || [])]); }, multiTrade, pickSenders, cashbackOf, claimCashback, creatorFees, claimCreator, ogFind, coinMeta, launchTx, launchMany, launchFresh, sweepTo, freshNeed, claimFresh, twoStep, feeRefresh, poolFlags, poolBuild, poolState, warmSender, autoRule, emptyAccounts, closeEmpty, moveSol, failKind, compileV0, jupIx, quoteRate, ammConf, poolState, poolSell, poolFee, valueNow, AMM, i128, curveOf, u64, ST, pda, ata, onCurve, accs, pumpState, pumpConf, pumpBuild, feeOf, buyOut, sellOut, holdValue, whyFailed, sendFast, blockhash, compile, PUMP, HTIP,
-    CONF, prep, txDeltas, solUsd, pnlOf, WSOL, TIP_MAX, TIP_DEF, b58e, b58d, isAddr, parseTx, pubOf, sign, signTx, readSecret, seal, unseal, sellAmount, rpc, balance, tokBal, mintOf, quote, build, sendAll, trade, txStatus, position, b64, unb64, llState, llOf, cpmmOf, cpmmState };
+  return { paySol, moveTok, bridgeQuote, bridgeMsg, bridgeSend, bridgeStatus, RG, MEV, mevSlot, mevLeaders, mevBadNow, sandwichOf, mevHeld: g => MEVH.get(g) || null, mevBad: l => { if (l) MEV.bad.add(l); }, mevSet: L => { MEV.bad = new Set([MEV.seed, ...(L || [])]); }, multiTrade, pickSenders, cashbackOf, claimCashback, creatorFees, claimCreator, ogFind, coinMeta, launchTx, launchMany, launchFresh, sweepTo, freshNeed, claimFresh, twoStep, feeRefresh, poolFlags, poolBuild, poolState, warmSender, autoRule, emptyAccounts, closeEmpty, moveSol, failKind, compileV0, jupIx, quoteRate, ammConf, poolState, poolSell, poolFee, valueNow, AMM, i128, curveOf, u64, ST, pda, ata, onCurve, accs, pumpState, pumpConf, pumpBuild, feeOf, buyOut, sellOut, holdValue, whyFailed, sendFast, blockhash, compile, PUMP, HTIP,
+    CONF, prep, txDeltas, solUsd, pxNow: () => PX.v, SUSD, USDS, pnlOf, WSOL, TIP_MAX, TIP_DEF, b58e, b58d, isAddr, parseTx, pubOf, sign, signTx, readSecret, seal, unseal, sellAmount, rpc, balance, tokBal, mintOf, quote, build, sendAll, trade, txStatus, position, b64, unb64, llState, llOf, cpmmOf, cpmmState };
 })();
 if (typeof module !== 'undefined') module.exports = SOLX;

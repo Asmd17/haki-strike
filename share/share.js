@@ -95,9 +95,9 @@
     const d = ST.d, p = +d.pnlPct || 0, pc = `${sgS(p)}${Math.abs(p).toFixed(1)}%`, sym = String(d.ticker || '').replace(/^\$/, '');
     if (d.kind === '1d') { const per = d.k === 'today' ? 'today' : d.k === 'week' ? 'this week' : 'so far';
       if (ST.hide) return `${pc} ${per} — observed on Haki hakitrade.com`;
-      return `${d.pnlBnb >= 0 ? 'Banked' : 'Took'} ${ST.unit === 'bnb' || d.pnlUsd == null ? `${sgS(d.pnlBnb)}${solS(d.pnlBnb)} SOL` : `${sgS(d.pnlUsd)}${usdS(d.pnlUsd)}`} (${pc}) ${per} — observed on Haki https://hakitrade.com`; }
+      return `${d.pnlBnb >= 0 ? 'Banked' : 'Took'} ${ST.unit === 'bnb' || d.pnlUsd == null ? `${sgS(d.pnlBnb)}${solS(d.pnlBnb)} ${d.chain === 'BNB' ? 'BNB' : 'SOL'}` : `${sgS(d.pnlUsd)}${usdS(d.pnlUsd)}`} (${pc}) ${per} — observed on Haki https://hakitrade.com`; }
     if (ST.hide) return `${pc} on $${sym} — observed on Haki hakitrade.com`;
-    const m = ST.unit === 'bnb' || d.pnlUsd == null ? `${sgS(d.pnlBnb)}${solS(d.pnlBnb)} SOL` : `${sgS(d.pnlUsd)}${usdS(d.pnlUsd)}`;
+    const m = ST.unit === 'bnb' || d.pnlUsd == null ? `${sgS(d.pnlBnb)}${solS(d.pnlBnb)} ${d.chain === 'BNB' ? 'BNB' : 'SOL'}` : `${sgS(d.pnlUsd)}${usdS(d.pnlUsd)}`;
     return `${d.pnlBnb >= 0 ? 'Banked' : 'Took'} ${m} (${pc}) on $${sym} — observed on Haki https://hakitrade.com`;
   }
   const canClip = () => window.isSecureContext && navigator.clipboard && window.ClipboardItem;
@@ -136,7 +136,7 @@
   (async () => {
     let d = null;
     try { d = window.__hkMock || ((await chrome.storage.session.get({ share: null })).share); } catch (_) {}
-    const show = x => { ST.d = x; document.title = 'Share PnL · ' + (x.ticker || 'HAKI'); render(); };
+    const show = x => { ST.d = x; document.title = 'Share PnL · ' + (x.ticker || 'HAKI'); { const u = document.querySelector('[data-s9u="bnb"]'); if (u) u.textContent = x.chain === 'BNB' ? 'BNB' : 'SOL'; } render(); };   /* 3.31.5: the coin unit of the card's chain */
     if (EMBED) {   /* preloaded hidden: the panel says when to show (the data was just written) */
       addEventListener('message', async e => { if (e.source !== parent || !e.data || e.data.hakiShare !== 'open') return;
         const x = (await chrome.storage.session.get({ share: null })).share; if (x && x.a) show(x); });

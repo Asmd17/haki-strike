@@ -139,8 +139,11 @@ const EVM = (() => {
     if (/^u?int\d*$/.test(t)) return word(v);
     throw new Error('abi type ' + t);
   }
+  /* 3.31.0: a static tuple inside a tuple is encoded in place, so the head is its full size (PancakeSwap Infinity's PoolKey = 6 words); the
+     head length was types.length * 32, which put every later dynamic member's offset inside the head */
+  const headSize = t => (!isDyn(t) && t.startsWith('(')) ? splitTypes(t.slice(1, -1)).reduce((n, x) => n + headSize(x), 0) : 32;
   function encTuple(types, vals) {
-    const heads = [], tails = []; let tailLen = 0; const headLen = types.length * 32;
+    const heads = [], tails = []; let tailLen = 0; const headLen = types.reduce((n, t) => n + headSize(t), 0);
     types.forEach((t, i) => { const e = encOne(t, vals[i]); if (isDyn(t)) { heads.push(word(headLen + tailLen)); tails.push(e); tailLen += e.length; } else heads.push(e); });
     return concat(...heads, ...tails);
   }

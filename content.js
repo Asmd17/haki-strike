@@ -64,7 +64,7 @@
   const ESC = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   /* the SOL coin mark (Solana's three bars on a dark coin), drawn inline */
   const SOLI = '<svg class="sol" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="hkSg" x1="6" y1="26" x2="26" y2="6" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9945FF"/><stop offset="1" stop-color="#14F195"/></linearGradient></defs><circle cx="16" cy="16" r="16" fill="#000"/><g fill="url(#hkSg)" transform="translate(16 16) scale(1.32) translate(-15.8 -15.9)"><path d="M10.2 19.9a.6.6 0 0 1 .43-.18h13.1c.27 0 .4.32.21.51l-2.59 2.59a.6.6 0 0 1-.43.18H7.82a.3.3 0 0 1-.21-.51z"/><path d="M10.2 9.18a.62.62 0 0 1 .43-.18h13.1c.27 0 .4.32.21.51l-2.59 2.59a.6.6 0 0 1-.43.18H7.82a.3.3 0 0 1-.21-.51z"/><path d="M21.35 14.5a.6.6 0 0 0-.43-.18H7.82a.3.3 0 0 0-.21.51l2.59 2.59a.6.6 0 0 0 .43.18h13.1a.3.3 0 0 0 .21-.51z"/></g></svg>';
-  const BNBI = '<svg class="sol bnbm" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#F0B90B"/><path fill="#fff" d="M12.1 14.2 16 10.3l3.9 3.9 2.3-2.3L16 5.7l-6.2 6.2zM5.7 16l2.3-2.3 2.3 2.3-2.3 2.3zm6.4 1.8L16 21.7l3.9-3.9 2.3 2.3L16 26.3l-6.2-6.2zm9.6-1.8 2.3-2.3 2.3 2.3-2.3 2.3zM18.3 16 16 13.7 14.3 15.4l-.2.2-.4.4L16 18.3z"/></svg>';
+  const BNBI = '<svg class="sol bnbm" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#F0B90B"/><path fill="#16130A" transform="translate(6.08 6.08) scale(.007936)" d="M764.48,1050.52,1250,565l485.75,485.73,282.5-282.5L1250,0,482,768l282.49,282.5M0,1250,282.51,967.45,565,1249.94,282.49,1532.45Zm764.48,199.51L1250,1935l485.74-485.72,282.65,282.35-.14.15L1250,2500,482,1732l-.4-.4,282.91-282.12M1935,1250.12l282.51-282.51L2500,1250.1,2217.5,1532.61ZM1536.52,1249.85h.12L1250,963.19,1038.13,1175h0l-24.34,24.35-50.2,50.21-.4.39.4.41L1250,1536.81l286.66-286.66.14-.16-.26-.14"/></svg>';
   const I = {
     kb: '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><rect x="1.75" y="3.75" width="12.5" height="8.5" rx="1.5"/><path d="M4.5 6.5h.01M7 6.5h.01M9.5 6.5h.01M12 6.5h.01M5 9.5h6"/></svg>',
     gear: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -281,7 +281,7 @@ input.c:focus{border:1px solid #6B7079}input.c.bad{border-color:#F0596B}
 .xt:after{content:"";position:absolute;left:50%;border-radius:2px;transition:background-color .12s}
 .xt:hover:after{background:#6B7079}
 .p.ext .rail{row-gap:6px}
-.p.bsc .shr,.p.bsc .fu,.p.bsc .fu2{display:none}
+.p.bsc .fu,.p.bsc .fu2{display:none}
 /* wallets menu */
 .wm{position:fixed;width:288px;color:#EDEEF0;font-size:12px;line-height:16px;border-radius:12px;background:#141518;overflow:hidden;
  box-shadow:0 0 0 1px rgba(255,255,255,.08),inset 0 1px 0 rgba(255,255,255,.05),0 24px 56px -12px rgba(0,0,0,.9)}
@@ -381,8 +381,12 @@ input.c:focus{border:1px solid #6B7079}input.c.bad{border-color:#F0596B}
 .ss{padding-top:4px}
 
 .lb{color:#fff}
-.ccy{display:flex;margin-left:6px;padding:0;background:none;box-shadow:none}
-.ccy span{display:flex;align-items:center;gap:5px}
+.ccy{display:flex;align-items:center;gap:1px;margin-left:6px;padding:2px;border-radius:7px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.ccy .cc{width:22px;height:18px;padding:0;display:grid;place-items:center;border-radius:5px;background:none;box-shadow:none;opacity:.72;transition:opacity .12s,background .12s}
+.ccy .cc svg{width:14px;height:14px;display:block}
+.ccy .cc:hover{opacity:1;background:rgba(255,255,255,.06)}
+.ccy .cc.on{opacity:1;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.ccy .cc:focus-visible{outline:2px solid rgba(255,255,255,.55);outline-offset:0}
 
 .rt{color:#8A91A5}.rt b{color:#fff}
 
@@ -467,8 +471,7 @@ button.c:active{transform:translateY(1px) scale(.985)}
 .side{padding:6px 12px 0}
 .hd{height:22px;margin-bottom:5px}
 .lb{font-weight:600;letter-spacing:0}
-.ccy span{height:19px;padding:0 8px 0 4px;border-radius:10px;background:transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);font-weight:500;color:#C3C7D2}
-.ccy .sol{width:12px;height:12px}
+/* 3.34.1 (owner 1205: the coin chip "not nice, make it minimal"): the currency is the Sell row's own switch: text + the swap mark, no coin pictures */
 .smode{height:19px;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);font-size:10.5px;font-weight:500}
 
 
@@ -511,7 +514,6 @@ button.c small{line-height:11px;color:#A5AEBF}
 .side .num,.side .n,.hero .num,.hero .n,button.c{font-variant-numeric:normal}
 .tabs button{font-size:10.5px}
 .lb{font-size:12px}
-.ccy span{font-size:10px}
 
 button.c,.rs button.c{font-size:12px;font-weight:600}
 button.c small{font-weight:500}
@@ -581,6 +583,68 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
 .wmp .aut{display:none}
 .wm:not(.ppon) .wmp{display:none}
 .tb{height:41px}   /* 40 inside the 1px line: the 18px logo sits on whole pixels */
+/* 3.35.0 minimal (owner 1205: "make the whole panel minimal"): the same layout and controls, less on top of them. No outlines in the
+   header, flat keys without coloured edges or glow, settings lines in one quiet grey, the stats bar without its own block and dividers.
+   Colour is left only where it means something: buy / sell, profit / loss, a switch that is on. */
+.p{background:#0E1015;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 24px 60px -18px rgba(0,0,0,.9)}
+.tb{border-bottom-color:rgba(255,255,255,.06)}
+.tb .kbt,.tabs,.ppb,.wal{box-shadow:none;background:transparent}
+.tb .kbt{height:26px;border-radius:7px}
+.tb .kbt.acc{background:transparent;box-shadow:none;color:#3DDC97}
+.tabs{padding:0}
+.tabs button{height:22px;border-radius:6px;color:#7C818D}
+.tabs button.on{background:rgba(255,255,255,.09);color:#fff}
+.ppb{height:22px;border-radius:6px;color:#7C818D}
+.ppb:hover,.tb .kbt:hover{background:#1E2029}
+.ppb.on{background:transparent;box-shadow:none;color:#F5A524}
+.tb .edt,.tb .cfg{color:#8A8F9C}
+.wal{height:22px;border-radius:6px}
+.wal:hover,.wal.on{background:#1E2029;box-shadow:none}
+button.c,.rs button.c{background:rgba(255,255,255,.04);box-shadow:none}
+.rb button.c:hover,.rb button.c:focus-visible{background:rgba(47,210,138,.12);box-shadow:none;color:#5BF0B2}
+.rs button.c:hover,.rs button.c:focus-visible{background:rgba(226,58,85,.12);box-shadow:none;color:#FF7A92}
+.rb button.c.busy{background:rgba(47,210,138,.12)}.rs button.c.busy{background:rgba(226,58,85,.12)}
+button.c small{color:#7C818D}
+.p.hk .rail .c kbd{color:#4E525C}
+.rail.off button.c{background:rgba(255,255,255,.025);box-shadow:none}
+.set{color:#6E7380}
+.set b{color:#A3A7B3}
+.set svg,.set .fast svg{color:#6E7380}
+.set .fast.no svg{color:#3A3E4C}
+.adv{color:#8A8F9C}
+.sa{border-top-color:rgba(255,255,255,.05)}
+.sc{border-top:0}
+.atg,.ctg{color:#C9CDD8}
+.hero,.p.nopos .hero{background:transparent;border-top:1px solid rgba(255,255,255,.06)}
+.hero .fc+.fc{box-shadow:none}
+.hero .k2{color:#7C818D}
+/* 3.36.0 wallets beside the panel (owner 1205 reference): a column the panel's height, ticked wallets on top, SOL and the coin as chips */
+.wm{width:318px;display:flex;flex-direction:column;border-radius:14px;background:#0E1015;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 24px 60px -18px rgba(0,0,0,.9);font-size:12px}
+.wm[hidden]{display:none}
+.wm>*{flex:none}
+.wm .wml{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#2A2D39 transparent}
+.wm .wtop{height:41px;gap:2px;padding:0 6px;border-bottom:1px solid rgba(255,255,255,.06)}
+.wm .wtop button,.wsep button{height:24px;padding:0 8px;border-radius:6px;color:#C9CDD8;font-weight:500;display:flex;align-items:center;gap:5px}
+.wm .wtop button svg{width:13px;height:13px;color:#8A8F9C}
+.wm .wtop button:hover,.wm .wtop button.on,.wsep button:hover{background:#1E2029;color:#fff}
+.wtot{display:flex;align-items:center;gap:6px;height:44px;padding:0 12px;border-bottom:1px solid rgba(255,255,255,.06);color:#EDEEF0;font-weight:600;font-size:13px}
+.wtot .sp,.wsep .sp{flex:1}.wtot b:empty{display:none}.wtot b{display:flex}
+.chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:11px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);font-weight:500;font-size:11.5px;color:#EDEEF0;white-space:nowrap}
+.chip .sol,.chip svg{width:11px;height:11px;flex:none}
+.chip i{font-style:normal;color:#7C818D;font-size:10.5px}
+.wm .wr{gap:10px;min-height:48px;padding:6px 12px}
+.wr .chips{margin-left:auto;display:grid;grid-template-columns:80px 96px;justify-items:end;align-items:center;column-gap:6px;flex:none}.wr .chips:has(>:only-child){grid-template-columns:80px}
+.wtot .wmtot{display:flex!important;width:80px;justify-content:flex-end}.wtot .wmtk{width:96px;justify-content:flex-end}
+.wr.off .chip{color:#8A8F9C}
+.wsep{display:flex;align-items:center;gap:2px;height:40px;padding:0 6px;border-top:1px solid rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.06)}
+.wsep .wmg{width:26px;padding:0;justify-content:center;color:#8A8F9C}
+.wsep:first-child{border-top:0}.wsep:last-child{border-bottom:0}
+.wm .wmx{border-top:1px solid rgba(255,255,255,.06)}
+.wseg{margin-bottom:8px}
+/* 3.37.0: the coin's picture + ticker beside the tokens held (the approved mock V1) */
+.pos .av{width:15px;height:15px;flex:none;border-radius:50%;margin:0 3px 0 4px;box-shadow:0 0 0 1px rgba(255,255,255,.15)}
+.pos.av0 .av{display:none}
+.pos .tk{min-width:0;overflow:hidden;text-overflow:ellipsis}.pos.sy .tk{color:#C9CDD8;font-weight:600}
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="hkSg" x1="6" y1="26" x2="26" y2="6" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9945FF"/><stop offset="1" stop-color="#14F195"/></linearGradient>
 <linearGradient id="hkSpf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#37D399" stop-opacity=".18"/><stop offset="1" stop-color="#37D399" stop-opacity="0"/></linearGradient>
@@ -598,7 +662,7 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
   <button class="ib mn" title="Minimise" aria-label="Minimise">${I.min}</button>
  </div>
  <section class="side sb">
-  <div class="hd"><span class="lb">Buy</span><span class="ccy"><span>${SOLI}SOL</span></span><button class="snp" type="button" hidden>Snipe</button><span class="rt num"><b class="bal">–</b>${SOLI}</span></div>
+  <div class="hd"><span class="lb">Buy</span><div class="ccy" role="radiogroup" aria-label="Trade in"></div><button class="snp" type="button" hidden>Snipe</button><span class="rt num"><b class="bal">–</b>${SOLI}</span></div>
   <div class="rail rb"></div>
   <div class="set"><span title="Slippage">${I.slip}<b class="num sl">–</b></span><span title="Priority fee + bribe, SOL">${I.gas}<b class="num fe">–</b></span><span class="gu num fu"></span><span class="fast" title="">${I.fast}<b>Fast</b></span><button class="adv" aria-expanded="false">Custom</button></div>
   <div class="cus"><input class="amt" inputmode="decimal" placeholder="Amount in SOL" aria-label="Buy amount in SOL"><button class="cgo">Buy</button></div>
@@ -636,10 +700,10 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
 <div class="shm" hidden><iframe class="shf" title="Share PnL" allow="clipboard-write"></iframe></div>
 <div class="wm" hidden role="menu" aria-label="Wallets">
  <div class="wmp"><span class="wmpt"><b>Paper trading</b><span class="pbal num"></span></span><button class="prs" type="button" title="Start again with 10 SOL and 1 BNB of play money">Reset</button><label class="aut" title="Practice on live prices with play money: nothing is signed or sent"><input type="checkbox" class="ppr" aria-label="Paper trading"><i class="sw"></i></label></div>
- <div class="wmh">Trade with<b class="wmt"></b><span class="sp"></span><button class="wma" title="Tick every wallet">All</button><button class="wmb" title="Tick the wallets that hold SOL">With SOL</button></div>
+ <div class="wmh wtop"><button class="wmu" type="button" title="Keep only the first ticked wallet">Unselect all</button><span class="sp"></span><button class="wmc" type="button" title="Move everything into one wallet: the coin on the page (from your ticked wallets) or SOL">${I.con}Consolidate</button><button class="wms" type="button" title="Share the coin on the page evenly between your ticked wallets (each share ±20 %), or one wallet's SOL">${I.spl}Split</button></div>
+ <div class="wtot"><span>Total</span><span class="sp"></span><b class="wmtot"></b><b class="wmtk"></b></div>
  <div class="wml"></div>
  <div class="wmx" hidden></div>
- <div class="wmf"><button class="wmc" title="Move the SOL of your other wallets into one">${I.con}Consolidate</button><button class="wms" title="Share one wallet's SOL evenly with the ticked wallets">${I.spl}Split</button><button class="wmg" title="Add or remove wallets" aria-label="Add or remove wallets">${I.plus}</button><span class="tot num"><span>Total</span><b class="wmtot">–</b></span></div>
 </div>
 <div class="pw" hidden role="dialog" aria-label="Trading settings">
  <div class="pwh"><span class="pwt">Trading settings</span><button class="pwx" aria-label="Close">${I.x}</button></div>
@@ -694,8 +758,8 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
       e.classList.toggle('no', !(tp >= 0.000005)); e.title = tp >= 0.000005 ? 'Sent through Helius Sender (Jito and the other fast lanes) with a ' + tp + ' SOL bribe, priority fee ' + pr + ' SOL' : 'No bribe: sent to the node only'; });
     $$('.tabs button').forEach((b, i) => b.classList.toggle('on', i === (C.preset || 0)));
     if (BSCM()) {   /* 3.14.1: BSC slippage and gas (settings → BSC wallet) */
-      const g = +C.bscGwei || 0; sl.forEach(x => { x.textContent = (+C.bscSlip || 15) + '%'; }); fe.forEach(x => { x.textContent = g ? g + ' gwei' : 'auto'; });
-      $$('.fast').forEach(e => { e.classList.remove('no'); e.title = 'Sent to the private BSC relays at once (48 Club, BlockRazor, bloXroute, PancakeSwap, Merkle, Jetbldr): no public mempool, no sandwich'; });
+      const g = +C.bscGwei || [0.12, 0.3, 1][C.preset || 0] || 0.12; sl.forEach(x => { x.textContent = (+C.bscSlip || 15) + '%'; }); fe.forEach(x => { x.textContent = g + ' gwei'; x.parentElement.title = 'Gas price: ' + g + ' gwei' + (+C.bscGwei ? ' (your fixed price, Settings)' : ' (P1 0.12 · P2 0.3 · P3 1 gwei; the higher, the earlier in the block)'); });
+      $$('.fast').forEach(e => { e.classList.remove('no'); e.title = 'Sent at once to the three builders that build 99 % of BNB Chain blocks (48 Club, BlockRazor, NodeReal) and bloXroute: no public mempool, no sandwich'; });
     }
   }
 
@@ -709,21 +773,31 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
     port.onDisconnect.addListener(() => { port = null; setTimeout(() => { connect(); watchNow(); }, 600); });
   }
   let bscT = 0;
+  const LVB = { a: null, v: 0, raw: 0, t: 0 };   /* 3.31.6: the last value shown for the coin held */
   async function bscPoll(now) {
-    if (!BSCM() || PAPER) return; const a = A, p = await send('bscPos', { token: a }); if (a !== A || p.err || PAPER) return;
-    if (p.bnb != null) { bal = p.bnb; paintBal(); }
-    const L = await bled(a), val = p.value_bnb || 0, has = BigInt(p.raw || '0') > 0n, pnl = L.out + val - L.in;
+    if (!BSCM() || PAPER) return; const a = A, bm = STBM(), p = await send('bscPos', bm ? { token: a, base: bm } : { token: a }); if (a !== A || p.err || PAPER) return;
+    if (bm && bm === STBM() && p.stb != null) sbal = +p.stb;
+    if (p.bnb != null || bm) { if (p.bnb != null) bal = p.bnb; paintBal(); }
+    const L = await bled(a), has = BigInt(p.raw || '0') > 0n;
+    /* 3.31.6 (owner 1201, ミルミ: PnL -100 % with 9.69M held): tokens held and no price this time = the last value (scaled to the tokens
+       held now) stays up to 60 s, never a flash of 0 */
+    let val = p.value_bnb || 0; if (has && !(val > 0) && LVB.a === a && Date.now() - LVB.t < 60000) val = LVB.v * Number(p.raw) / LVB.raw;
+    else if (val > 0) Object.assign(LVB, { a, v: val, raw: Number(p.raw), t: Date.now() });
+    const pnl = L.out + val - L.in;
+    /* 3.34.0: the $ ledger: each trade at its own $ (uin / uout, kept since 3.34.0); before that, at the BNB price now */
+    const pxN = +p.usd || 0, ui = L.uin != null ? +L.uin : L.in * pxN, uo = L.uout != null ? +L.uout : L.out * pxN, uh = val * pxN, up = uo + uh - ui;
     /* 3.29.31: coins held with no trade booked (buys made while the panel never heard 'confirmed'): their buys are read from the chain once */
     if (has && !L.nb && !L.ns && !BSYNC.has(a) && !nBuy && !selling && Date.now() - bscLastT > 30000) { BSYNC.add(a);
       send('bscSync', { token: a }).then(async s => { if (!s || s.err || !(s.nb > 0) || Date.now() - bscLastT < 30000) return;
         await bled(a, X => { if (!X.nb && !X.ns) { X.in = s.in; X.nb = s.nb; } }); if (a === A) bscPoll(true); }); }
-    paintPos({ mint: a, raw: p.raw, ui: p.ui, dec: p.dec, value_sol: val, mc_sol: p.mc_bnb, usd: p.usd || null, aslip: p.aslip,
-      pnl: L.nb || L.ns ? { bought: L.in, sold: L.out, pnl, pct: L.in > 0 ? pnl / L.in * 100 : null, gas: 0, nb: L.nb, ns: L.ns } : null });
-    if (!has && p.route && !['four', 'four_x', 'flap', 'pancake_v2', 'pancake_v2q', 'pancake_v3', 'openfour'].includes(p.route) && !S.title) status(p.why || 'no BNB market found for this coin', 'bad');
+    paintPos({ mint: a, sym: p.sym, raw: p.raw, ui: p.ui, dec: p.dec, value_sol: val, mc_sol: p.mc_bnb, usd: p.usd || null, aslip: p.aslip,
+      pnl: L.nb || L.ns ? { bought: L.in, sold: L.out, pnl, pct: L.in > 0 ? pnl / L.in * 100 : null, gas: (+L.gb || 0) + (+L.gs || 0), nb: L.nb, ns: L.ns,
+        usd: pxN > 0 ? { bought: ui, sold: uo, hold: uh, pnl: up, pct: ui > 0 ? up / ui * 100 : null } : null } : null });
+    if (!has && p.route && !['four', 'four_x', 'flap', 'pancake_v2', 'pancake_v2q', 'pancake_v3', 'openfour', 'infinity', 'pancake_path'].includes(p.route) && !S.title) status(p.why || 'no BNB market found for this coin', 'bad');
   }
   const watchNow = () => {
     clearInterval(bscT); bscT = 0;
-    if (BSCM()) { if (port) try { port.postMessage({ op: 'watch', a: null }); } catch (_) {} bscPoll(); bscT = setInterval(() => { if (!document.hidden) bscPoll(); }, 1000); return; }   /* 3.29.37: every 1 s (was 1.5 s) */
+    if (BSCM()) { if (port) try { port.postMessage({ op: 'watch', a: null }); } catch (_) {} bscPoll(); setTimeout(hkReady, 1200); bscT = setInterval(() => { if (!document.hidden) bscPoll(); }, 1000); return; }   /* 3.29.37: every 1 s (was 1.5 s) */
     if (port) try { port.postMessage({ op: 'watch', a: A, isMint: isMintPage() }); } catch (_) {}
     if (PAPER) paperPoll();
     if (C && C.snipe) send('snipe', { do: 'list' }).then(r => { if (r && !r.err) snpSet(r.armed); });
@@ -737,8 +811,8 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
     if (!PAPER || a !== A || !p || p.err) return; bal = p.bal; paintBal(); paintPos(p); paperBal(p.bal);
   }
   const paperBal = b => { const e = $('.pbal'); if (e) e.textContent = b == null ? '' : (+b).toFixed(3) + ' ' + CUR(); };
-  async function paperTrade(a, side, v, btn) {
-    const cur = isBsc(a) ? 'BNB' : 'SOL', label = 'Paper ' + (side === 'buy' ? 'buy ' + v + ' ' + cur : 'sell ' + (+v).toFixed(v % 1 ? 1 : 0) + '%');
+  async function paperTrade(a, side, v, btn, usd) {
+    const cur = isBsc(a) ? 'BNB' : 'SOL', label = 'Paper ' + (side === 'buy' ? 'buy ' + (usd ? '$' + usd + ' (' + v + ' ' + cur + ')' : v + ' ' + cur) : 'sell ' + (+v).toFixed(v % 1 ? 1 : 0) + '%');
     if (btn) { if (!btn._n) btn.classList.add('busy'); btn._n = (btn._n || 0) + 1; } status(label + '…');
     const r = await send('paperTrade', { side, a, isMint: isMintPage(), v });
     if (btn && !--btn._n) btn.classList.remove('busy');
@@ -753,17 +827,22 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
     $('.wal').title = 'Wallets: choose which ones trade';
     if (PAPER) { last = null; paperPoll(); } else { const e = $('.pbal'); if (e) e.textContent = ''; refreshBal(); watchNow(); }
   }
-  const paintBal = () => { const t = bal == null ? '–' : (+bal).toFixed(bal >= 100 ? 1 : 3); $('.wb').textContent = t; $('.wb').hidden = nW > 1; $('.bal').textContent = bal == null ? '–' : (+bal).toFixed(3); };
+  const paintBal = () => { const t = bal == null ? '–' : (+bal).toFixed(bal >= 100 ? 1 : 3); $('.wb').textContent = t; $('.wb').hidden = nW > 1; const u = USDM() && bal != null ? rateOf() : null, sb = STB();
+    $('.bal').textContent = sb ? (sbal == null ? '–' : '$' + fUsd(sbal)) : bal == null ? '–' : u ? '$' + fUsd(bal * u) : (+bal).toFixed(3);   /* 3.33.0: the USDC / USD1 you have to buy with */
+    $('.bal').title = sb ? sb + ' in ' + (nW > 1 ? 'the trading wallets' : 'the wallet') + ' (fees are paid in ' + CUR() + ': ' + t + ' ' + CUR() + ')' : '';
+    const mk = $('.sb .rt svg'); if (mk) { if (u || sb) mk.style.setProperty('display', 'none', 'important'); else mk.style.removeProperty('display'); } };   /* 3.30.0: the balance in $ too */
   async function refreshBal() {
     if (PAPER) { paperPoll(); return; }
     if (BSCM()) {
-      const w = await send('bscWallet'); nW = 1; $('.wn').textContent = ''; $('.wn').classList.remove('on');
+      const bm = STBM(), w = await send('bscWallet', bm ? { base: bm } : {}); nW = 1; $('.wn').textContent = ''; $('.wn').classList.remove('on');
       if (!w || w.none) { bal = null; paintBal(); status('Add your BSC wallet: HAKI Strike settings (toolbar icon) → BSC wallet', 'bad'); return; }
+      if (bm === STBM()) sbal = bm && w.stb != null ? +w.stb : null;   /* 3.34.0: the USDT / USD1 you have to buy with */
       bal = w.bnb; paintBal(); $('.wal').title = 'BSC wallet ' + w.addr.slice(0, 6) + '…' + w.addr.slice(-4);
       if (!w.open) status('Locked: click the HAKI icon in Chrome’s toolbar and type your password once', 'bad');
       return;
     }
-    const st = await send('state');
+    const bm = STBM(), st = await send('state', bm ? { base: bm } : {});
+    if (bm === STBM()) sbal = bm && st && st.stb != null ? +st.stb : null;
     if (st.err && /Solana node/.test(st.err)) { clearTimeout(refreshBal.t); refreshBal.t = setTimeout(() => { if (!busy && !document.hidden) refreshBal(); }, 3000); return; }   /* 3.29.16: a node hiccup: the last balance stays, asked again in 3 s, no red line over the trade's own message */
     if (st.err) { $('.wb').textContent = '–'; status(st.err, 'bad'); return; }
     const n = +st.n || 1; nW = n; bal = st.sol; paintBal(); $('.wn').textContent = n > 1 ? n : ''; $('.wn').classList.toggle('on', n > 1);
@@ -773,7 +852,8 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
   const f3 = v => { const a = Math.abs(v); return !isFinite(v) ? '–' : v === 0 ? '0' : a >= 100 ? v.toFixed(1) : a >= 10 ? v.toFixed(2) : a >= 0.01 ? v.toFixed(3) : v.toFixed(4); };
   /* 3.29.20 (owner: dollar values were cut in the footer): cents only under $100, whole dollars up to $9,999, then K / M */
   const fUsd = a => a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e4 ? (a / 1e3).toFixed(1) + 'K' : a >= 100 ? Math.round(a).toLocaleString('en-US') : a.toFixed(2);
-  const showVal = v => usdView && last && last.usd ? (v < 0 ? '-$' : '$') + fUsd(Math.abs(v * last.usd)) : f3(v);
+  const showVal = v => UV() && last && last.usd ? (v < 0 ? '-$' : '$') + fUsd(Math.abs(v * last.usd)) : f3(v);
+  const dol = v => (v < 0 ? '-$' : '$') + fUsd(Math.abs(v));   /* 3.33.0 */
   /* 3.29.20: a footer number that is wider than its cell gets a smaller font instead of being cut (narrow panel, big values) */
   const fitN = e => {
     const v = e && e.parentElement, c = v && v.parentElement; if (!c || !c.clientWidth || !e.offsetWidth) return;
@@ -787,7 +867,7 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
   };
   const fitAll = () => { for (const k of ['.pn', '.ph', '.pb', '.ps']) fitN($(k)); };
   /* 3.15.0: each sell key shows what it brings (its share of Holding); the PnL line of this position since the page opened */
-  const paintSubs = h => { $$('.rs .c').forEach((b, i) => { const s = b.querySelector('small'); if (s) { const t = h > 0 && C && C.sells && SROW()[i] != null ? (SM === 'sol' ? '≈' + Math.min(100, Math.round(SROW()[i] / h * 100)) + '%' : f3(h * SROW()[i] / 100)) : ''; if (s.textContent !== t) s.textContent = t; } }); };
+  const paintSubs = h => { $$('.rs .c').forEach((b, i) => { const s = b.querySelector('small'); if (s) { const t = h > 0 && C && C.sells && SROW()[i] != null ? (SM === 'sol' ? '≈' + Math.min(100, Math.round(SROW()[i] / h * 100)) + '%' : DOL() && rateOf() ? '$' + fUsd(h * SROW()[i] / 100 * rateOf()) : f3(h * SROW()[i] / 100)) : ''; if (s.textContent !== t) s.textContent = t; } }); };
   const SPK = new Map();
   function spkPush(p) {
     const x = p.pnl, sv = $('.spk'); if (!x || !p.mint) { sv.classList.add('no'); return; }
@@ -802,22 +882,47 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
   const FITK = new Set(['.pn', '.ph', '.pb', '.ps']);
   const setT = (k, t) => { const e = $(k); if (e && e.textContent !== t) { e.textContent = t; if (FITK.has(k)) fitN(e); } };
   const setC = (k, c) => { const e = $(k); if (e && e.className !== c) e.className = c; };
+  /* 3.37.0 (owner 1206: "аватар монеты оставь, хорошая фича"): the coin's picture beside the tokens held. bg sends it as a 64 px PNG,
+     drawn here into a canvas (nothing is loaded from outside the extension, so no site's CSP can block it); none = the ticker alone */
+  const AVC = new Map();   /* coin -> ImageBitmap | {t, p?} (asking / none) */
+  const avD = () => Math.min(64, Math.max(15, Math.round(15 * (window.devicePixelRatio || 1) * (Z || 1))));
+  function avPaint(a) {
+    const pe = $('.pos'), cv = pe && pe.querySelector('.av'); if (!cv) return; if (!a) { pe.classList.add('av0'); return; }
+    let v = AVC.get(a);
+    if (!v || (!(v instanceof ImageBitmap) && !v.p && Date.now() - v.t > 180e3)) {
+      AVC.set(a, v = { p: 1, t: Date.now() });
+      send('coinPic', { a }).then(async r => {
+        let bm = null; if (r && r.png) try { bm = await createImageBitmap(new Blob([Uint8Array.from(atob(r.png), ch => ch.charCodeAt(0))], { type: 'image/png' })); } catch (_) {}
+        AVC.set(a, bm || { t: Date.now() });
+        if (AVC.size > 40) { const k = AVC.keys().next().value, o = AVC.get(k); if (o instanceof ImageBitmap) o.close(); AVC.delete(k); }
+        if (last && last.mint === a) avPaint(a);
+      });
+    }
+    const ok = v instanceof ImageBitmap; pe.classList.toggle('av0', !ok); if (!ok) return;
+    const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.clearRect(0, 0, cv.width, cv.height); x.drawImage(v, 0, 0, cv.width, cv.height);
+  }
   function paintPos(p) {
     if (p.err) return;
-    last = p; lastT = Date.now(); const x = p.pnl, hold = p.value_sol, has = +p.raw > 0;
+    const rawCh = !!last && String(last.raw) !== String(p.raw); last = p; lastT = Date.now(); const x = p.pnl, hold = p.value_sol, has = +p.raw > 0; if (rawCh) krSoon();
     aslipPaint(); snpPaint();
-    const posH = has ? '<b>' + ESC(fmt(p.ui)) + '</b> held' : 'No position'; if ($('.pos').innerHTML !== posH) $('.pos').innerHTML = posH; paintSubs(has ? +hold || 0 : 0); spkPush(p);
+    { const pe = $('.pos'), D = avD(), sym = has && p.sym ? String(p.sym).trim().slice(0, 12) : '';   /* 3.37.0: "2.41M (picture) WIF" */
+      const posH = has ? '<b>' + ESC(fmt(p.ui)) + '</b><canvas class="av" width="' + D + '" height="' + D + '"></canvas><span class="tk">' + (sym ? ESC(sym) : 'held') + '</span>' : 'No position';
+      const k = posH + '|' + (p.mint || '');   /* a key, not innerHTML: the canvas and an escaped ticker never read back the same */
+      if (pe.dataset.k !== k || (has && !pe.querySelector('.av')) || (!has && pe.textContent !== posH)) { pe.innerHTML = posH; pe.dataset.k = k; pe.classList.toggle('sy', !!sym); if (has) avPaint(p.mint); } }
+    paintSubs(has ? +hold || 0 : 0); spkPush(p);
     $('.rs').classList.toggle('off', !has);
     setT('.ph', has ? showVal(hold || 0) : '0');
-    P.classList.toggle('nopos', !has && !x); $$('.un').forEach(e => { if (usdView && p.usd) e.style.setProperty('display', 'none', 'important'); else e.style.removeProperty('display'); });   /* 3.29.20: the SOL mark left the dollar PnL (a CSS !important kept it on) */
-    $('.hero').classList.toggle('loss', !!(x && x.pnl < 0)); $('.hero').classList.toggle('flat', !x || !x.pnl);
+    P.classList.toggle('nopos', !has && !x); $$('.un').forEach(e => { if (UV() && p.usd) e.style.setProperty('display', 'none', 'important'); else e.style.removeProperty('display'); });   /* 3.29.20: the SOL mark left the dollar PnL (a CSS !important kept it on) */
+    { const xn = x && (STB() && x.usd && p.usd ? x.usd.pnl : x.pnl); $('.hero').classList.toggle('loss', !!(x && xn < 0)); $('.hero').classList.toggle('flat', !x || !xn); }
     $('.init').disabled = busy || !(has && x && x.bought - x.sold > 0);
     if (!x) { setT('.pb', '0'); setT('.ps', '0'); setT('.pn', '+0'); setC('.pn', 'pn'); setT('.pp', '+0%'); setC('.pp', 'pp num'); $('.hero').title = 'No trades from HAKI on this coin yet'; paintSet(); return; }
-    setT('.pb', showVal(x.bought)); setT('.ps', showVal(x.sold));
-    const k = x.pnl >= 0 ? 'up' : 'dn';
-    setT('.pn', (x.pnl >= 0 ? '+' : '') + showVal(x.pnl)); setC('.pn', 'pn ' + k);
-    setT('.pp', x.pct != null ? (x.pct >= 0 ? '+' : '') + x.pct.toFixed(1) + '%' : ''); setC('.pp', 'pp num ' + k);
-    $('.hero').title = 'Fees paid ' + x.gas.toFixed(5) + ' SOL (network, priority, tip): inside Bought / Sold and PnL, as on Axiom; % = PnL / all you bought' + (x.fly ? ' · ' + x.fly + ' trade' + (x.fly === 1 ? '' : 's') + ' just landed: counted at the current price until the chain\u2019s numbers come in' : '') + ' · Holding = tokens x the current price · Bought = the most SOL you had in this coin at once (re-buys paid by earlier sells not added twice) · ' + x.nb + ' buy' + (x.nb === 1 ? '' : 's') + (x.buyAll != null ? ' ' + s4(x.buyAll) : '') + ' / ' + x.ns + ' sell' + (x.ns === 1 ? '' : 's') + (x.sellAll != null ? ' ' + s4(x.sellAll) : '') + ' SOL in all' + (p.usd ? ' · PnL ' + (x.pnl >= 0 ? '+$' : '-$') + Math.abs(x.pnl * p.usd).toFixed(2) : '');
+    /* 3.33.0: trading in USDC / USD1 -> the dollar ledger (each trade at its own $, as on Axiom); else as before */
+    const xu = STB() && x.usd && p.usd ? x.usd : null, pn = xu ? xu.pnl : x.pnl, pc = xu ? xu.pct : x.pct;
+    setT('.pb', xu ? dol(xu.bought) : showVal(x.bought)); setT('.ps', xu ? dol(xu.sold) : showVal(x.sold));
+    const k = pn >= 0 ? 'up' : 'dn';
+    setT('.pn', (pn >= 0 ? '+' : '') + (xu ? dol(pn) : showVal(pn))); setC('.pn', 'pn ' + k);
+    setT('.pp', pc != null ? (pc >= 0 ? '+' : '') + pc.toFixed(1) + '%' : ''); setC('.pp', 'pp num ' + k);
+    $('.hero').title = 'Fees paid ' + x.gas.toFixed(5) + ' ' + CUR() + (BSCM() ? ' gas' : ' (network, priority, tip)') + ': inside Bought / Sold and PnL, as on Axiom; % = PnL / all you bought' + (x.fly ? ' · ' + x.fly + ' trade' + (x.fly === 1 ? '' : 's') + ' just landed: counted at the current price until the chain\u2019s numbers come in' : '') + ' · Holding = tokens x the current price · Bought = the most SOL you had in this coin at once (re-buys paid by earlier sells not added twice) · ' + x.nb + ' buy' + (x.nb === 1 ? '' : 's') + (x.buyAll != null ? ' ' + s4(x.buyAll) : '') + ' / ' + x.ns + ' sell' + (x.ns === 1 ? '' : 's') + (x.sellAll != null ? ' ' + s4(x.sellAll) : '') + ' SOL in all' + (p.usd ? ' · PnL ' + (x.pnl >= 0 ? '+$' : '-$') + Math.abs(x.pnl * p.usd).toFixed(2) : '');
     paintSet();
   }
   const SIGW = new Map();
@@ -877,44 +982,80 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
   /* 3.14.1 BSC: the worker's BSC engine (bsc.js), then the receipt; the ledger of this coin for Bought / Sold / PnL */
   const BSYNC = new Set(); let bscLastT = 0;   /* 3.29.31: coins whose earlier buys were looked up on the chain this session; the last trade's time */
   async function bled(tok, f) { const { bled = {} } = await chrome.storage.local.get({ bled: {} }); const L = Object.assign({ in: 0, out: 0, nb: 0, ns: 0 }, bled[tok]); if (f) { f(L); bled[tok] = L; await chrome.storage.local.set({ bled }); } return L; }
-  async function tradeBsc(a, side, v, btn) {
+  /* 3.34.0: the $ ledger beside the BNB one: uin / uout = $ in / out, each trade at its own BNB price; a coin booked before has them set
+     from its BNB totals at the price of its first trade since (no price = dropped, the panel then values it at the price now) */
+  const uInit = (L, px) => { if (!(px > 0)) { delete L.uin; delete L.uout; return false; } if (L.uin == null) { L.uin = L.in * px; L.uout = L.out * px; } return true; };
+  async function tradeBsc(a, side, v, btn, usd, sb) {
+    const bm = sb && BSTBS[sb] ? BSTBS[sb].m : null;   /* 3.34.0: paid with / paid out in USDT or USD1 */
     if (side === 'buy') nBuy++; else selling = true; lock(); const t0 = Date.now(); bscLastT = t0;
-    const label = side === 'buy' ? 'Buy ' + v + ' BNB' : 'Sell ' + (+v).toFixed(v % 1 ? 1 : 0) + '%';
+    const label = side === 'buy' ? (bm ? 'Buy $' + usd + ' with ' + sb : 'Buy ' + (usd ? '$' + usd + ' (' + v + ' BNB)' : v + ' BNB')) : 'Sell ' + (+v).toFixed(v % 1 ? 1 : 0) + '%' + (bm ? ' for ' + sb : '');
     if (btn) { if (!btn._n) btn.classList.add('busy'); btn._n = (btn._n || 0) + 1; }
     status(label + '…');
-    const r = await send('bscTrade', side === 'buy' ? { side, token: a, bnb: v } : { side, token: a, pct: v });
+    const r = await send('bscTrade', side === 'buy' ? (bm ? { side, token: a, usd, base: bm } : { side, token: a, bnb: v }) : Object.assign({ side, token: a, pct: v }, bm ? { base: bm } : {}));
     if (btn && !--btn._n) btn.classList.remove('busy');
     if (side === 'buy') nBuy--; else selling = false; lock();
-    if (r.err) { status(r.err, 'bad'); window.hkSound('fail'); return; }
+    if (r.err) { status(r.err, 'bad'); window.hkSound('fail'); refreshBal(); return; }
     if (r.sent === false) { status(r.sim && r.sim.ok ? 'Test mode: would go through, nothing sent' : 'Test mode: would fail: ' + ((r.sim && r.sim.err) || '?'), r.sim && r.sim.ok ? 'ok' : 'bad'); return; }
+    const st = !!(bm && r.base), px = +r.px || rateOf() || 0;   /* st: the trade really went in / out in the stablecoin */
     const tSent = Date.now() - t0; status(label + ' sent in ' + tSent + ' ms (' + (r.venue || '') + ', ' + r.via + '), landing…');
-    for (const t1 = Date.now(); Date.now() - t1 < 30000;) {   /* 3.29.31: every 0.2 s the first 10 s (a BNB Chain block is 0.45 s), then 0.6 s */
-      await new Promise(z => setTimeout(z, Date.now() - t1 < 10000 ? 200 : 600)); const s = await send('bscStatus', { hash: r.hash });
-      if (s.st === 'confirmed') {
-        const outB = side === 'sell' ? Number(BigInt(r.out || 0)) / 1e18 : 0;
-        await bled(a, L => { if (side === 'buy') { L.in += v; L.nb++; } else { L.out += outB; L.ns++; } });
-        if (side === 'buy') send('bscBought', { token: a, bnb: v });   /* auto callout */
-        status(label + ' landed in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s (quote ' + (r.tq != null ? r.tq : '?') + ' ms, sent at ' + tSent + ' ms, block +' + ((Date.now() - t0 - tSent) / 1000).toFixed(1) + ' s)', 'ok'); window.hkSound(side === 'sell' ? 'sell' : 'buy'); bscPoll(true); refreshBal(); return;
+    /* 3.30.1: asked every 0.1 s without waiting for the previous answer (was: one after another every 0.2 s = a landing seen up to ~0.7 s late) */
+    const seen = await new Promise(res => { const t1 = Date.now(); let done = false;
+      const tick = () => { if (done) return; if (Date.now() - t1 > 30000) { done = true; res(null); return; }
+        send('bscStatus', { hash: r.hash }).then(s => { if (!done && s && (s.st === 'confirmed' || s.st === 'failed')) { done = true; res(s); } });
+        setTimeout(tick, Date.now() - t1 < 10000 ? 100 : 600); };
+      setTimeout(tick, 150); });
+    const done = (m, k) => { status(m + (r.warn ? ' · ' + r.warn : ''), r.warn ? 'bad' : k); };
+    for (const s of seen ? [seen] : []) {
+      if (s.st === 'confirmed' && st) {
+        /* 3.34.0: a buy spent exactly its $; a sell is booked at its quote in the stablecoin, then corrected to what really came (Transfer
+           logs); the network fees (both steps of a two-step trade) inside Bought / Sold as always. In BNB: the $ at this trade's BNB price */
+        const g = (+s.gas || 0) + (+r.gas1 || 0), uq = side === 'buy' ? +usd : Number(BigInt(r.out || 0)) / 1e18;
+        await bled(a, L => { const t = Date.now(), ok = uInit(L, px);
+          if (side === 'buy') { L.in += (r.bnbIn ? Number(BigInt(r.bnbIn)) / 1e18 : px > 0 ? uq / px : 0) + g; if (ok) L.uin += uq + g * px; L.nb++; L.gb = (+L.gb || 0) + g; if (!L.t0) L.t0 = t; }
+          else { L.out += Math.max(0, (px > 0 ? uq / px : 0) - g); if (ok) L.uout += Math.max(0, uq - g * px); L.ns++; L.gs = (+L.gs || 0) + g; }
+          L.t1 = t; });
+        send('bscGot', { hash: side === 'buy' && r.hash1 ? r.hash1 : r.hash, base: bm }).then(m => { if (!m || m.err || m.none) return;
+          const real = side === 'buy' ? m.out - m.in : m.in - m.out, d = real - uq; if (!(real > 0) || real > uq * 2 || real < uq / 2 || Math.abs(d) < 0.005) return;
+          bled(a, L => { if (side === 'buy') { if (L.uin != null) L.uin += d; if (!r.bnbIn && px > 0) L.in += d / px; } else { if (L.uout != null) L.uout += d; if (px > 0) L.out += d / px; } }).then(() => { if (a === A) bscPoll(true); }); });
+        if (side === 'buy') send('bscBought', { token: a, bnb: r.bnbIn ? Number(BigInt(r.bnbIn)) / 1e18 : px > 0 ? uq / px : 0 });   /* auto callout */
+        done(label + ' landed in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s' + (r.steps === 2 ? ' (2 steps, through BNB)' : '') + ' (quote ' + (r.tq != null ? r.tq : '?') + ' ms, sent at ' + tSent + ' ms)', 'ok'); window.hkSound(side === 'sell' ? 'sell' : 'buy'); bscPoll(true); refreshBal(); return;
       }
-      if (s.st === 'failed') { status(label + ' failed on chain', 'bad'); window.hkSound('fail'); return; }
+      if (s.st === 'confirmed') {
+        /* 3.31.3: gas inside Bought / Sold (as GMGN counts it); a sell is booked at its quote at once, then corrected to the BNB that really
+           came back (the wallet's balance across the trade's block), without holding up the sound and the message */
+        const g = +s.gas || 0, outB = side === 'sell' ? Math.max(0, Number(BigInt(r.out || 0)) / 1e18 - g) : 0;
+        await bled(a, L => { const t = Date.now(), ok = uInit(L, px); if (side === 'buy') { L.in += v + g; if (ok) L.uin += (v + g) * px; L.nb++; L.gb = (+L.gb || 0) + g; if (!L.t0) L.t0 = t; } else { L.out += outB; if (ok) L.uout += outB * px; L.ns++; L.gs = (+L.gs || 0) + g; } L.t1 = t; });
+        if (side === 'sell') send('bscMoved', { hash: r.hash }).then(m => { const real = m && !m.err && m.moved != null ? Number(BigInt(m.moved)) / 1e18 : NaN;
+          if (!(real > 0) || (outB > 0 && (real > outB * 2 || real < outB / 2))) return;   /* nothing / something else moved the wallet in that block */
+          bled(a, L => { L.out += real - outB; if (L.uout != null && px > 0) L.uout += (real - outB) * px; }).then(() => { if (a === A) bscPoll(true); }); });
+        /* 3.32.3 (owner 1205: a 0.35 BNB buy the router filled for 0.0035 BNB sent the rest back, Bought said 0.35): a buy is corrected
+           to the BNB that really left the wallet across its block, when that is clearly less (an unfilled part sent back) */
+        if (side === 'buy') send('bscMoved', { hash: r.hash }).then(m => { const real = m && !m.err && m.moved != null ? -Number(BigInt(m.moved)) / 1e18 : NaN;
+          if (!(real > 0) || real >= (v + g) * 0.9) return;
+          bled(a, L => { L.in += real - (v + g); if (L.uin != null && px > 0) L.uin += (real - (v + g)) * px; }).then(() => { if (a === A) bscPoll(true); }); });
+        if (side === 'buy') send('bscBought', { token: a, bnb: v });   /* auto callout */
+        done(label + ' landed in ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s (quote ' + (r.tq != null ? r.tq : '?') + ' ms, sent at ' + tSent + ' ms, block +' + ((Date.now() - t0 - tSent) / 1000).toFixed(1) + ' s)', 'ok'); window.hkSound(side === 'sell' ? 'sell' : 'buy'); bscPoll(true); refreshBal(); setTimeout(hkReady, 400); return;
+      }
+      if (s.st === 'failed') { status(label + ' failed on chain', 'bad'); window.hkSound('fail'); refreshBal(); return; }
     }
     status(label + ': not landed in 30 s. Check the wallet on BscScan.', 'bad');
   }
   let pathAt = 0;   /* 3.26.1: when the page's address last changed */
-  async function trade(a, side, v, btn) {
+  async function trade(a, side, v, btn, usd, sb) {   /* sb: a buy paid in USDC / USD1 (usd = its $ amount, v unused) */
     if (!a) { status('The coin of this page is not read yet: click again in a second', 'bad'); return; }
     if (side === 'sell' && selling) { QS = { a, v, btn }; status('Sell ' + (+v).toFixed(v % 1 ? 1 : 0) + '%: goes right after the sell being sent…'); return; }
     /* 3.26.1 security (audit 1122): a page can swap the coin in its address right under your click. A trade within 0.6 s of the address
        changing (or for another coin than the one on the page now) is not sent: look, then click again */
     if (Date.now() - pathAt < 600 || a !== pageAddr()) { status('The page just switched coins: check the coin and click again', 'bad'); return; }
-    if (PAPER) return paperTrade(a, side, v, btn);
-    if (isBsc(a)) return tradeBsc(a, side, v, btn);
+    if (PAPER) return paperTrade(a, side, v, btn, usd);
+    if (isBsc(a)) return tradeBsc(a, side, v, btn, usd, side === 'sell' ? STB() : sb);   /* 3.34.0: sb = USDT / USD1 */
     if (side === 'buy') nBuy++; else selling = true; lock(); const t0 = Date.now();
-    const label = (side === 'buy' ? 'Buy ' + v + ' SOL' : 'Sell ' + (+v).toFixed(v % 1 ? 1 : 0) + '%') + (last && last.sym && last.mint && (a === last.mint || pageAddr() === a) ? ' · $' + String(last.sym).slice(0, 12) : '');
+    const so = side === 'sell' ? STB() : null;   /* 3.33.0: a sell pays out in the currency the chip shows */
+    const label = (side === 'buy' ? 'Buy ' + (sb ? '$' + usd + ' with ' + sb : usd ? '$' + usd + ' (' + v + ' SOL)' : v + ' SOL') : 'Sell ' + (+v).toFixed(v % 1 ? 1 : 0) + '%' + (so ? ' for ' + so : '')) + (last && last.sym && last.mint && (a === last.mint || pageAddr() === a) ? ' · $' + String(last.sym).slice(0, 12) : '');
     if (btn) { if (!btn._n) btn.classList.add('busy'); btn._n = (btn._n || 0) + 1; }   /* 3.11.2 (owner): the amount stays on the key while it trades */
     status(label + (side === 'buy' && nBuy > 1 ? '… (' + nBuy + ' buys going)' : '…'));
     const mc = last && Date.now() - lastT < 5000 && +last.mc_sol > 0 ? +last.mc_sol : 0;   /* 3.12.22 Exact: the MC you saw at the click */
-    const r = await Promise.race([send('trade', side === 'buy' ? { side, a, sol: v, key: uid(), isMint: isMintPage(), mc } : { side, a, pct: v, key: uid(), isMint: isMintPage(), mc }),
+    const r = await Promise.race([send('trade', side === 'buy' ? (sb ? { side, a, usd, base: STBS[sb].m, key: uid(), isMint: isMintPage(), mc } : { side, a, sol: v, key: uid(), isMint: isMintPage(), mc }) : Object.assign({ side, a, pct: v, key: uid(), isMint: isMintPage(), mc }, so ? { base: STBS[so].m } : {})),
       new Promise(z => setTimeout(() => z({ err: label + ': no answer from HAKI in 30 s. Check the wallet before you click again' }), 30000))]);   /* 3.29.4: a stuck answer can not lock the keys */
     if (btn && !--btn._n) btn.classList.remove('busy');
     if (side === 'buy') nBuy--; else selling = false; lock(); if (last) paintPos(last);
@@ -935,17 +1076,52 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
     const z = Math.min(ZMAX, Math.max(ZMIN, +(C && C.pz) || 1)); if (z === Z && P.dataset.z) return; P.dataset.z = '1'; setZ(z);
   }
   /* 3.14.1 BNB mode: one panel, two chains */
-  const BSCM = () => isBsc(A), CUR = () => BSCM() ? 'BNB' : 'SOL', MARK = () => BSCM() ? BNBI : SOLI, BUYS = () => BSCM() ? (C.bscBuys || [0.01, 0.05, 0.1, 0.25]) : C.buys;
+  const BSCM = () => isBsc(A), CUR = () => BSCM() ? 'BNB' : 'SOL', MARK = () => BSCM() ? BNBI : SOLI, BUYS = () => DOL() ? (C.usdBuys || [5, 10, 25, 50]) : BSCM() ? (C.bscBuys || [0.01, 0.05, 0.1, 0.25]) : C.buys;
+  /* 3.30.0 (owner 1201: "trade in dollars, buying in $ is easier for me than in BNB"): the chip next to Buy switches the buy keys, Custom
+     and the hotkeys to dollars. A $ key buys that many dollars of SOL / BNB at the live price (Jupiter for SOL, PancakeSwap for BNB, each
+     kept 60 s); what is sent is the SOL / BNB amount, so routes, fees, limits and guards are exactly as before */
+  /* 3.33.0: on Solana the chip is the currency of the trades (USDC / USD1 below); the dollar amounts paid in SOL stay for BNB only */
+  const USDM = () => false;   /* 3.34.0: the $ keys paid in BNB (3.30.0) gave way to trading in USDT / USD1, as on Solana */
+  const USDI = '<svg class="usd" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#2FD28A"/><text x="16" y="22.6" text-anchor="middle" font-size="19" font-weight="700" font-family="Arial,sans-serif" fill="#0B0C0F">$</text></svg>';
+  /* 3.33.0 (owner 1205: "trade in stablecoins for BNB and SOL", Axiom's switch SOL / USDC / USD1 next to Buy): the chip next to Buy picks
+     the currency. USDC / USD1: a key buys that many dollars of the coin paying with that coin, a sell pays out in it, Bought / Sold / PnL
+     read in $ (each trade at its own $). Nothing else changes: SOL stays as it was. Auto sell (take profit / stop) sells into SOL */
+  const USDCI = '<svg class="usd" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#2775CA"/><path d="M10.75 6.91A10.5 10.5 0 0 0 10.75 25.09M21.25 6.91A10.5 10.5 0 0 1 21.25 25.09" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><text x="16" y="21.6" text-anchor="middle" font-size="15" font-weight="700" font-family="Arial,sans-serif" fill="#fff">$</text></svg>';   /* 3.38.0: the USDC ring, not a bare $ */
+  const USD1I = '<svg class="usd" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#E8B43A"/><text x="16" y="22.4" text-anchor="middle" font-size="18" font-weight="700" font-family="Arial,sans-serif" fill="#1A1405">1</text></svg>';
+  const USDTI = '<svg class="usd" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#26A17B"/><path fill="#fff" d="M8.4 7.8h15.2v3.6h-5.7v13.2h-3.8V11.4H8.4z"/><ellipse cx="16" cy="15.4" rx="8" ry="2.5" fill="none" stroke="#fff" stroke-width="1.7"/></svg>';   /* 3.38.0: the Tether mark, not a bare T */
+  const STBS = { USDC: { m: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', i: USDCI }, USD1: { m: 'USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB', i: USD1I } };
+  /* 3.34.0 BNB: BNB / USDT / USD1 (both 18 decimals on BNB Chain); the network fee stays BNB */
+  const BSTBS = { USDT: { m: '0x55d398326f99059ff775485246999027b3197955', i: USDTI }, USDC: { m: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d', i: USDCI }, USD1: { m: '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d', i: USD1I } };   /* 3.38.0: + USDC (18 decimals on BSC, as USDT / USD1) */
+  const STBL = () => BSCM() ? BSTBS : STBS, STBC = () => BSCM() ? ['', 'USDT', 'USDC', 'USD1'] : ['', 'USDC', 'USD1'];
+  const STB = () => { if (!C) return null; const k = BSCM() ? C.bscBase : C.solBase; return STBL()[k] ? k : null; }, STBM = () => STB() ? STBL()[STB()].m : undefined;
+  const DOL = () => !!STB() || USDM();   /* the buy keys are dollars */
+  const UV = () => usdView || !!STB();   /* Bought / Sold / PnL in $ */
+  let sbal = null;   /* the trading wallets' USDC / USD1, added up */
+  const RATE = {}, NM = new Map();
+  const rateOf = () => { const r = RATE[CUR()]; return r && Date.now() - r.t < 180000 ? r.v : null; };
+  const rateGet = async () => { const k = CUR(), r = await send('usdRate', { bsc: BSCM() }); if (r && +r.usd > 0) RATE[k] = { v: +r.usd, t: Date.now() }; return rateOf(); };
+  /* the SOL / BNB amount for $v, kept while the price moves < 1 %: the keys built ahead (prep) stay the same amount */
+  const nat = v => { if (!DOL()) return +v; const r = rateOf(); if (!r) return null; const k = CUR() + v, m = NM.get(k);
+    if (m && Math.abs(r / m.r - 1) < 0.01) return m.n; const n = +(+v / r).toPrecision(4); NM.set(k, { n, r }); return n; };
+  const buyV = async (v, b) => { if (STB() && !PAPER) { trade(A, 'buy', null, b, +v, STB()); return; }   /* 3.33.0: paid in USDC / USD1 (paper trading: its SOL worth) */
+    let n = nat(v); if (n == null && DOL()) { await rateGet(); n = nat(v); }
+    if (!(n > 0)) { status('No dollar price for ' + CUR() + ' yet: try again in a second', 'bad'); return; }
+    trade(A, 'buy', n, b, DOL() ? +v : null); };
+  setInterval(() => { if (C && DOL() && A && !P.hidden && !document.hidden) rateGet().then(r => { if (r) paintBal(); }); }, 30000);
   function chainMarks() {   /* every SOL mark of the panel <-> the BNB mark, the labels with them */
     P.classList.toggle('bsc', BSCM());
     for (const e of R.querySelectorAll('svg.sol')) { if (!!e.classList.contains('bnbm') === BSCM()) continue; const t = document.createElement('template'); t.innerHTML = MARK(); e.replaceWith(t.content.firstChild); }
-    const cc = $('.ccy span'); if (cc) cc.innerHTML = MARK() + CUR();
-    const am = $('.amt'); if (am) { am.placeholder = 'Amount in ' + CUR(); am.setAttribute('aria-label', 'Buy amount in ' + CUR()); }
+    /* 3.38.0 (owner 1206: "stablecoins like GMGN"): the currency is a row of coin pictures next to Buy, one click picks it */
+    const sb = STB() || '', cy = STBC(), cg = $('.ccy'), ck = cy.join(',') + '|' + sb + '|' + BSCM();
+    if (cg && cg.dataset.k !== ck) { cg.dataset.k = ck;
+      cg.innerHTML = cy.map(s => { const on = s === sb, nm = s || CUR(), t = on ? (s ? 'Trading in ' + s + ': a key buys that many $ of the coin paying with ' + s + ', sells pay out in ' + s + (BSCM() ? ' (the network fee is BNB)' : '') : 'Trading in ' + CUR()) : 'Trade in ' + nm;
+        return '<button type="button" class="cc' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" aria-label="' + nm + '" data-s="' + s + '" title="' + t + '">' + (s ? STBL()[s].i : MARK()) + '</button>'; }).join(''); }
+    const am = $('.amt'); if (am) { const u = DOL() ? '$' : CUR(); am.placeholder = 'Amount in ' + u; am.setAttribute('aria-label', 'Buy amount in ' + u); }
     $('.cp').title = 'Click: ' + CUR() + ' / USD';
   }
   /* 3.16.0 (owner: "extend, a second row of buys and sells, like Axiom"): drag the handle under the panel down (or click it) */
   let EXT = false;
-  const BUYS2 = () => BSCM() ? (C.bscBuys2 || [0.02, 0.2, 0.5, 1]) : (C.buys2 || [0.25, 2, 5, 10]);
+  const BUYS2 = () => DOL() ? (C.usdBuys2 || [100, 250, 500, 1000]) : BSCM() ? (C.bscBuys2 || [0.02, 0.2, 0.5, 1]) : (C.buys2 || [0.25, 2, 5, 10]);
   const SELLS2 = () => C.sells2 || [33, 55, 75, 90];
   const BROW = () => BUYS().slice(0, 4).concat(EXT ? BUYS2().slice(0, 4) : []);
   /* 3.19.0 (owner: "sell by 0.1 / 0.5 SOL, not only %"): the switch next to Sell. In SOL mode a key sells that much SOL worth of the
@@ -963,22 +1139,23 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
       rs.classList.remove('off');
       const mk = (rail, v, unit, lab) => { const w = document.createElement('span'); w.className = 'cw' + (unit === '%' ? ' pc' : ''); w.innerHTML = '<input class="c num" inputmode="decimal" aria-label="' + lab + '"><i>' + unit + '</i>'; const inp = w.firstChild; inp.value = v;
         inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') saveAmounts(); if (e.key === 'Escape') { editing = false; build(); } }; inp.onkeyup = e => e.stopPropagation(); rail.appendChild(w); };
-      BROW().forEach((v, i) => mk(rb, v, CUR(), 'Buy amount ' + (i + 1) + ', ' + CUR()));
+      { const u = DOL() ? '$' : CUR(); BROW().forEach((v, i) => mk(rb, v, u, 'Buy amount ' + (i + 1) + ', ' + u)); }
       SROW().forEach((v, i) => mk(rs, v, SM === 'sol' ? CUR() : '%', 'Sell amount ' + (i + 1) + (SM === 'sol' ? ', ' + CUR() : ', %')));
       const f = rb.querySelector('input'); if (f) { f.focus(); f.select(); }
       return;
     }
     if (last) $('.rs').classList.toggle('off', !(+last.raw > 0));
     BROW().forEach((v, i) => {
-      const b = document.createElement('button'); b.className = 'c num'; b.innerHTML = (BK[i] ? '<kbd>' + BK[i].toUpperCase() + '</kbd>' : '') + MARK() + '<span>' + ESC(v) + '</span>'; b.title = 'Buy ' + v + ' ' + CUR();
-      b.onclick = () => trade(A, 'buy', +v, b); b.onpointerenter = () => hold(() => warm(A, +v, isMintPage())); b.onpointerleave = unhold; rb.appendChild(b);
+      const b = document.createElement('button'); b.className = 'c num'; b.innerHTML = (BK[i] ? '<kbd>' + BK[i].toUpperCase() + '</kbd>' : '') + MARK() + '<span>' + (DOL() ? '$' : '') + ESC(v) + '</span>'; b.title = STB() ? 'Buy $' + v + ' of the coin with ' + STB() : USDM() ? 'Buy $' + v + ' of ' + CUR() + ' at the live price' : 'Buy ' + v + ' ' + CUR();
+      b.onclick = () => buyV(v, b); b.onpointerenter = () => hold(() => warmBuy(v)); b.onpointerleave = unhold; rb.appendChild(b);
     });
     SROW().forEach((v, i) => {
       const b = document.createElement('button'); b.className = 'c num'; b.innerHTML = (SK[i] ? '<kbd>' + SK[i].toUpperCase() + '</kbd>' : '') + '<span>' + ESC(v) + (SM === 'sol' ? '' : '%') + '</span><small></small>';
       b.title = SM === 'sol' ? 'Sell ' + v + ' ' + CUR() + ' worth of your position' : 'Sell ' + v + '% of your position';
       b.onclick = () => sellKey(v, b); b.onpointerenter = () => hold(() => { const pc = pctOf(+v); if (pc != null) warm(A, pc, isMintPage(), 'sell'); }); b.onpointerleave = unhold; rs.appendChild(b);
     });
-    chainMarks(); if (last) paintSubs(+last.raw > 0 ? +last.value_sol || 0 : 0);
+    chainMarks(); if (last) paintSubs(+last.raw > 0 ? +last.value_sol || 0 : 0); paintBal();
+    if (DOL() && !rateOf()) rateGet().then(r => { if (r) { paintBal(); if (last) paintSubs(+last.raw > 0 ? +last.value_sol || 0 : 0); } });
     const smb = $('.smode'); smb.innerHTML = (SM === 'sol' ? MARK() + CUR() : '%') + I.swap; smb.title = SM === 'sol' ? 'Selling by ' + CUR() + ' amount. Click: by % of the position' : 'Selling by % of the position. Click: by ' + CUR() + ' amount';
     P.classList.toggle('hk', !!C.hk); $('.kbt').classList.toggle('acc', !!C.hk);
     { const md = { ctrl: 'Ctrl + ', alt: 'Alt + ', shift: 'Shift + ', space: 'hold Space, then ' }[C.hkMod] || '';
@@ -988,8 +1165,11 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
   }
   $('.adv').onclick = () => { const on = $('.cus').classList.toggle('on'); $('.adv').setAttribute('aria-expanded', on); $('.adv').textContent = on ? 'Close' : 'Custom'; if (on) $('.amt').focus(); };
   const cusVal = () => parseFloat(String($('.amt').value).replace(',', '.'));
-  $('.cgo').onpointerenter = () => { const v = cusVal(); if (v > 0) warm(A, v, isMintPage()); };
-  $('.cgo').onclick = () => { const v = cusVal(); if (v > 0) trade(A, 'buy', v); else status('Type an amount in SOL', 'bad'); };
+  $('.cgo').onpointerenter = () => { const v = cusVal(); if (v > 0) warmBuy(v); };
+  $('.cgo').onclick = () => { const v = cusVal(); if (v > 0) buyV(v); else status('Type an amount in ' + (DOL() ? '$' : CUR()), 'bad'); };
+  $('.ccy').onclick = e => { const b = e.target.closest('.cc'); if (!b || !C || editing) return;   /* 3.38.0: the picked coin (SOL / USDC / USD1, BNB / USDT / USDC / USD1) */
+    const k = BSCM() ? 'bscBase' : 'solBase', nx = b.dataset.s || ''; if ((STB() || '') === nx) return;
+    C[k] = nx; sbal = null; NM.clear(); build(); chrome.storage.local.set({ [k]: nx }); refreshBal(); if (last) paintPos(last); };
   $('.amt').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') $('.cgo').click(); };
   $('.amt').onkeyup = e => e.stopPropagation();
   $('.init').onclick = () => {   /* take out what you put in: sell the share of the holding worth (bought - sold) */
@@ -1003,9 +1183,25 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
   const shFit = () => { const k = Math.min(1, (innerWidth - 24) / 818, (innerHeight - 24) / 782); SHF.style.transform = k < 1 ? 'scale(' + k.toFixed(3) + ')' : ''; };
   const shClose = () => { SHM.hidden = true; };
   const shPos = () => last && last.mint ? { mint: last.mint, raw: last.raw, dec: last.dec, value_sol: last.value_sol } : null;
-  $('.shr').onpointerenter = () => { shLoad(); if (A && last && last.pnl) send('sharePrep', { a: A, isMint: isMintPage(), title: document.title, p: shPos() }); };
+
+  /* 3.31.5 (owner 1201: "Share PnL disappeared, I want to see how much I spent on gas"): on BNB coins the button was hidden (the card was
+     filled from the Solana ledger only). The card already draws BNB and a Gas row: it is filled here from this coin's BNB ledger. Gas is
+     counted per coin from 3.31.5 on (buys gb, sells gs); Bought / Sold on the card leave gas out, the Gas row shows it, PnL is net. */
+  const heldTxt = ms => { const m = Math.max(1, Math.round(ms / 60e3)); return m < 60 ? m + 'm' : m < 1440 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : Math.floor(m / 1440) + 'd ' + Math.floor(m % 1440 / 60) + 'h'; };
+  async function shareBnb() {
+    const a = A, L = await bled(a); if (!L.nb && !L.ns) { status('No trades on this coin from this wallet yet', 'bad'); return; }
+    const hold = last && last.mint === a && +last.raw > 0 ? +last.value_sol || 0 : 0, usd = (last && last.usd) || null, gb = +L.gb || 0, gs = +L.gs || 0, gas = gb + gs;
+    const net = L.out + hold - L.in, bought = L.in - gb, sold = L.out + gs, U = x => usd ? +(x * usd).toFixed(2) : null, open = hold > 0.00001;
+    const d = { a, at: Date.now(), done: true, ticker: (last && last.sym) || a.slice(0, 6), name: '', chain: 'BNB', logo: '', open,
+      pnlBnb: +net.toFixed(6), pnlUsd: U(net), pnlPct: L.in > 0 ? +(net / L.in * 100).toFixed(1) : 0, boughtBnb: bought, soldBnb: sold, holdBnb: hold, boughtUsd: U(bought), soldUsd: U(sold), holdUsd: U(hold),
+      gasBnb: gas, gasUsd: U(gas), gross: { boughtUsd: U(bought), soldUsd: U(sold), holdUsd: U(hold), boughtBnb: bought, soldBnb: sold, holdBnb: hold },
+      held: L.t0 ? heldTxt((open ? Date.now() : (L.t1 || Date.now())) - L.t0) : '—', chart: [], trades: [], user: { name: '', x: '', avatar: '' }, ref: '', brandX: 'haki', brandSite: 'hakitrade.com' };
+    shLoad(); const r = await send('shareBnb', { d }); if (r && r.err) { status('Share PnL: ' + r.err, 'bad'); return; } shShow();
+  }
+  $('.shr').onpointerenter = () => { shLoad(); if (A && last && last.pnl && !BSCM()) send('sharePrep', { a: A, isMint: isMintPage(), title: document.title, p: shPos() }); };
   $('.shr').onclick = async e => {
     e.stopPropagation(); if (!A) return;
+    if (BSCM()) { shareBnb(); return; }   /* 3.31.5 */
     if (!last || !last.pnl) { status('No trades on this coin from this wallet yet', 'bad'); return; }
     shLoad(); const sb = $('.shr'); sb.disabled = true;
     const r = await send('share', { a: A, isMint: isMintPage(), title: document.title, p: shPos() }); sb.disabled = false;
@@ -1044,11 +1240,12 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
   });
   async function saveAmounts() {
     const get = (rail, lo, hi) => [...$(rail).querySelectorAll('input')].map(x => { const v = +String(x.value).replace(',', '.'); const ok = v >= lo && v <= hi; x.classList.toggle('bad', !ok); return ok ? v : null; });
-    const B8 = get('.rb', 0.0001, 1000), S8 = SM === 'sol' ? get('.rs', 0.0001, 1000) : get('.rs', 0.1, 100);
-    if (B8.includes(null) || S8.includes(null)) { status('Buy 0.0001-1000 ' + CUR() + (SM === 'sol' ? ', sell 0.0001-1000 ' + CUR() : ', sell 0.1-100 %'), 'bad'); return; }
+    const B8 = DOL() ? get('.rb', 0.5, 100000) : get('.rb', 0.0001, 1000), S8 = SM === 'sol' ? get('.rs', 0.0001, 1000) : get('.rs', 0.1, 100);
+    if (B8.includes(null) || S8.includes(null)) { status('Buy ' + (DOL() ? '$0.5-100000' : '0.0001-1000 ' + CUR()) + (SM === 'sol' ? ', sell 0.0001-1000 ' + CUR() : ', sell 0.1-100 %'), 'bad'); return; }
     if (SM === 'sol') { SSOL = S8.slice(0, 4); if (EXT) SSOL2 = S8.slice(4, 8); await chrome.storage.local.set({ sellSol: SSOL, sellSol2: SSOL2 }); for (let i = 0; i < S8.length; i++) S8[i] = (i < 4 ? C.sells[i] : SELLS2()[i - 4]); }
     const buys = B8.slice(0, 4), sells = S8.slice(0, 4), buys2 = EXT ? B8.slice(4, 8) : null, sells2 = EXT ? S8.slice(4, 8) : null;   /* 3.16.0: the second row too when extended */
-    if (BSCM()) { await chrome.storage.local.set(Object.assign({ bscBuys: buys }, buys2 ? { bscBuys2: buys2 } : {})); const r = await send('savePanel', Object.assign({ buys: C.buys, sells }, sells2 ? { sells2 } : {})); if (r.err) { status('Not saved: ' + r.err, 'bad'); return; } C.bscBuys = buys; if (buys2) C.bscBuys2 = buys2; }
+    if (DOL()) { await chrome.storage.local.set(Object.assign({ usdBuys: buys }, buys2 ? { usdBuys2: buys2 } : {})); const r = await send('savePanel', Object.assign({ buys: C.buys, sells }, sells2 ? { sells2 } : {})); if (r.err) { status('Not saved: ' + r.err, 'bad'); return; } C.usdBuys = buys; if (buys2) C.usdBuys2 = buys2; }
+    else if (BSCM()) { await chrome.storage.local.set(Object.assign({ bscBuys: buys }, buys2 ? { bscBuys2: buys2 } : {})); const r = await send('savePanel', Object.assign({ buys: C.buys, sells }, sells2 ? { sells2 } : {})); if (r.err) { status('Not saved: ' + r.err, 'bad'); return; } C.bscBuys = buys; if (buys2) C.bscBuys2 = buys2; }
     else { const r = await send('savePanel', Object.assign({ buys, sells }, buys2 ? { buys2, sells2 } : {})); if (r.err) { status('Not saved: ' + r.err, 'bad'); return; } C.buys = buys; if (buys2) C.buys2 = buys2; }
     C.sells = sells; if (sells2) C.sells2 = sells2; editing = false; build(); status('Amounts saved', 'ok');
   }
@@ -1100,25 +1297,36 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
   const short = p => p.slice(0, 4) + '…' + p.slice(-4);
   let WL = [], wMode = null, wTgt = null;   /* 3.15.0: the list; Consolidate / Split pick a wallet (wTgt) */
   const wsol = v => v == null ? '–' : !+v ? '0' : v >= 100 ? (+v).toFixed(1) : v >= 0.01 ? (+v).toFixed(3) : (+v).toFixed(4);
+  /* 3.36.0 (owner 1205, his picture of the reference): the wallets open as a column beside the panel (the panel stays usable), the ticked
+     wallets on top, then Select all / Select all with balance, then the others; each row: name, address (copy), SOL and the coin held.
+     Consolidate / Split work on the coin on the page (its tokens between your ticked wallets) or on SOL, as before */
+  let wWhat = 'tok', WTOT = null;
+  const chip = (v, m) => '<span class="chip num">' + (m || '') + v + '</span>';
+  const tokChip = w => w.tok == null ? '' : chip(ESC(w.tok > 0 ? fmt(w.tok) : '0') + ' <i>' + ESC(w.sym || '') + '</i>');
   async function wmPaint() {
     WM.classList.toggle('bsc', BSCM());
     if (BSCM()) {   /* 3.14.2 (owner: "Solana wallets on BNB"): on a BSC coin the menu is the BSC wallet */
       const w = await send('bscWallet'); wMode = null; $('.wmx').hidden = true; WM.classList.remove('pick');
-      $('.wmt').textContent = w && !w.none ? '1 of 1' : '0'; $('.wmtot').innerHTML = w && w.bnb != null ? wsol(w.bnb) + BNBI : '–';
+      $('.wmtot').innerHTML = w && w.bnb != null ? chip(wsol(+w.bnb), BNBI) : ''; $('.wmtk').innerHTML = '';
       $('.wml').innerHTML = w && !w.none ? '<label class="wr"><input type="checkbox" checked disabled><span class="ck"></span><span class="wl"><b>' + ESC(w.label || 'BSC wallet') + '</b><i class="wcp" data-cp="' + ESC(w.addr) + '" title="Copy address">' + ESC(short(w.addr)) + '</i></span>'
-        + (w.open ? '<span class="ws num"><b class="wv">' + (w.bnb == null ? '–' : wsol(+w.bnb)) + '</b><b class="wu">' + BNBI + '</b></span>' : '<span class="ws lk">locked</span>') + '</label>' : '<div class="wmh">No BSC wallet yet</div>';
+        + (w.open ? '<span class="chips">' + chip(w.bnb == null ? '–' : wsol(+w.bnb), BNBI) + '</span>' : '<span class="ws lk">locked</span>') + '</label>' : '<div class="wmh">No BSC wallet yet</div>';
       return;
     }
     const r = await send('wallets', { a: A, isMint: isMintPage() }); if (r.err) { status(r.err, 'bad'); return; }
-    WL = r.list || []; wmRender();
+    WL = r.list || []; if (!WL.some(w => w.tok > 0)) wWhat = 'sol'; wmRender();
   }
+  const wRow = (w, pick) => '<label class="wr' + (w.sel ? '' : ' off') + (pick && w.pub === wTgt ? ' tgt' : '') + '" data-w="' + ESC(w.pub) + '"><input type="checkbox" data-pub="' + ESC(w.pub) + '"' + (w.sel ? ' checked' : '') + (pick ? ' disabled' : '') + '><span class="ck"></span><i class="rd"></i><span class="wl"><b>' + ESC(w.label) + '</b><i class="wcp" data-cp="' + ESC(w.pub) + '" title="Copy address">' + ESC(short(w.pub)) + '</i></span>'
+    + (w.open ? '<span class="chips">' + chip(wsol(w.sol), MARK()) + tokChip(w) + '</span>' : '<span class="ws lk">locked</span>') + '</label>';
   function wmRender() {
-    const L = WL, on = L.filter(w => w.sel), pick = !!wMode;
+    const L = WL, on = L.filter(w => w.sel), off = L.filter(w => !w.sel), pick = !!wMode && (wMode === 'con' || wWhat === 'sol');
     WM.classList.toggle('pick', pick);
-    $('.wmt').textContent = on.length + ' of ' + L.length;
-    $('.wmtot').innerHTML = wsol(L.reduce((s, w) => s + (+w.sol || 0), 0)) + MARK();
-    $('.wml').innerHTML = L.length ? L.map(w => '<label class="wr' + (w.sel ? '' : ' off') + (pick && w.pub === wTgt ? ' tgt' : '') + '" data-w="' + ESC(w.pub) + '"><input type="checkbox" data-pub="' + ESC(w.pub) + '"' + (w.sel ? ' checked' : '') + (pick ? ' disabled' : '') + '><span class="ck"></span><i class="rd"></i><span class="wl"><b>' + ESC(w.label) + '</b><i class="wcp" data-cp="' + ESC(w.pub) + '" title="Copy address">' + ESC(short(w.pub)) + '</i></span>'
-      + (w.open ? '<span class="ws num"><b class="wv">' + wsol(w.sol) + '</b><b class="wu">' + MARK() + '</b>' + (w.tok != null ? '<small class="wv">' + ESC(w.tok > 0 ? fmt(w.tok) : '0') + '</small><small class="wu">' + ESC(w.sym || 'held') + '</small>' : '') + '</span>' : '<span class="ws lk">locked</span>') + '</label>').join('') : '<div class="wmh">No wallet yet</div>';
+    const tok = L.some(w => w.tok != null), sym = (L.find(w => w.sym) || {}).sym || '';
+    $('.wmtot').innerHTML = chip(wsol(L.reduce((s, w) => s + (+w.sol || 0), 0)), MARK());
+    $('.wmtk').innerHTML = tok ? chip(ESC(fmt(L.reduce((s, w) => s + (+w.tok || 0), 0))) + ' <i>' + ESC(sym) + '</i>') : '';
+    $('.wmc').classList.toggle('on', wMode === 'con'); $('.wms').classList.toggle('on', wMode === 'spl');
+    $('.wml').innerHTML = L.length ? on.map(w => wRow(w, pick)).join('')
+      + '<div class="wsep"><button class="wma" type="button" title="Tick every wallet">Select all</button><button class="wmb" type="button" title="Tick the wallets that hold SOL">Select all with balance</button><span class="sp"></span><button class="wmg" type="button" title="Add or remove wallets" aria-label="Add or remove wallets">' + I.plus + '</button></div>'
+      + off.map(w => wRow(w, pick)).join('') : '<div class="wmh">No wallet yet</div>';
     WM.querySelectorAll('input[data-pub]').forEach(x => { x.onchange = wmSel; });
     if (pick) WM.querySelectorAll('.wr').forEach(row => { row.onclick = e => { e.preventDefault(); wTgt = row.dataset.w; wmRender(); }; });
     wmBar();
@@ -1131,54 +1339,76 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
     if (el) { el.classList.add('cpd'); setTimeout(() => el.classList.remove('cpd'), 1200); }
     status(ok ? 'Address copied' : 'Could not copy the address', ok ? 'ok' : 'bad');
   }
-  async function wmSel() {
-    const pubs = [...WM.querySelectorAll('input[data-pub]:checked')].map(y => y.dataset.pub);
+  async function wmSel(pubs0) {
+    const pubs = Array.isArray(pubs0) ? pubs0 : [...WM.querySelectorAll('input[data-pub]:checked')].map(y => y.dataset.pub);
     if (!pubs.length) { status('Keep at least one wallet on', 'bad'); wmRender(); return; }
     const q = await send('selWallets', { pubs }); if (q.err) { status(q.err, 'bad'); wmPaint(); return; }
     WL.forEach(w => { w.sel = pubs.includes(w.pub); }); wmRender();
     status(pubs.length > 1 ? pubs.length + ' wallets trade together: each buys the amount, each sells its own %' : 'One wallet trades', 'ok');
     refreshBal(); C = await send('cfg');
   }
-  WM.querySelector('.wma').onclick = () => { if (wMode || BSCM()) return; WM.querySelectorAll('input[data-pub]').forEach(x => { x.checked = true; }); wmSel(); };
-  WM.querySelector('.wmb').onclick = () => { if (wMode || BSCM()) return; const has = new Set(WL.filter(w => w.open && w.sol > 0.001).map(w => w.pub)); if (!has.size) { status('No wallet holds SOL', 'bad'); return; }
-    WM.querySelectorAll('input[data-pub]').forEach(x => { x.checked = has.has(x.dataset.pub); }); wmSel(); };
+  WM.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.wma,.wmb,.wmg,.wmu'); if (!b) return; e.preventDefault();
+    if (b.classList.contains('wmg')) { wmClose(); send('openSettings', { add: true }); return; }
+    if (wMode || BSCM()) return;
+    if (b.classList.contains('wma')) { wmSel(WL.map(w => w.pub)); return; }
+    if (b.classList.contains('wmu')) { const f = WL.find(w => w.sel) || WL[0]; if (f) wmSel([f.pub]); return; }   /* one wallet always trades */
+    const has = WL.filter(w => w.open && w.sol > 0.001).map(w => w.pub); if (!has.length) { status('No wallet holds SOL', 'bad'); return; } wmSel(has);
+  });
   const wLbl = p => (WL.find(w => w.pub === p) || {}).label || short(p);
-  function wmBar() {   /* Consolidate: everything into the picked wallet. Split: the picked wallet shares evenly with the ticked ones */
+  function wmBar() {   /* Consolidate: everything into the picked wallet. Split: the coin shared evenly between the ticked wallets, or SOL from the picked one */
     const X = $('.wmx'); if (!wMode) { X.hidden = true; X.textContent = ''; return; } X.hidden = false;
+    const sym = (WL.find(w => w.sym) || {}).sym || 'the coin', tokOk = WL.some(w => w.tok > 0), what = tokOk ? wWhat : 'sol';
     let t, ok = false;
-    if (wMode === 'con') {
-      const src = WL.filter(w => w.pub !== wTgt && w.open && w.sol > 0.0011), sum = src.reduce((s, w) => s + w.sol, 0);
-      t = !wTgt ? '<b>Consolidate</b>: click the wallet that gets the SOL of all your other wallets.' : 'Move all SOL of <b>' + src.length + '</b> wallet' + (src.length === 1 ? '' : 's') + ' (about ' + wsol(sum) + ' SOL) into <b>' + ESC(wLbl(wTgt)) + '</b>.';
+    if (wMode === 'con' && what === 'tok') {
+      const src = WL.filter(w => w.sel && w.pub !== wTgt && w.open && w.tok > 0), sum = src.reduce((s, w) => s + w.tok, 0);
+      t = !wTgt ? 'Click the wallet that gets all the <b>' + ESC(sym) + '</b> of your other ticked wallets.' : 'Move <b>' + ESC(fmt(sum)) + ' ' + ESC(sym) + '</b> of ' + src.length + ' ticked wallet' + (src.length === 1 ? '' : 's') + ' into <b>' + ESC(wLbl(wTgt)) + '</b>. Their emptied token accounts close: the rent comes back.';
       ok = !!wTgt && src.length > 0;
+    } else if (wMode === 'con') {
+      const src = WL.filter(w => w.pub !== wTgt && w.open && w.sol > 0.0011), sum = src.reduce((s, w) => s + w.sol, 0);
+      t = !wTgt ? 'Click the wallet that gets the SOL of all your other wallets.' : 'Move all SOL of <b>' + src.length + '</b> wallet' + (src.length === 1 ? '' : 's') + ' (about ' + wsol(sum) + ' SOL) into <b>' + ESC(wLbl(wTgt)) + '</b>.';
+      ok = !!wTgt && src.length > 0;
+    } else if (what === 'tok') {
+      const on = WL.filter(w => w.sel && w.open), sum = on.reduce((s, w) => s + (+w.tok || 0), 0);
+      t = on.length < 2 ? 'Tick the wallets to split <b>' + ESC(sym) + '</b> between (two or more), then Split.' : 'Share <b>' + ESC(fmt(sum)) + ' ' + ESC(sym) + '</b> evenly between the ' + on.length + ' ticked wallets, each share ±20 % so they do not look alike.';
+      ok = on.length >= 2 && sum > 0;
     } else {
       const f = WL.find(w => w.pub === wTgt), dst = WL.filter(w => w.sel && w.pub !== wTgt), n = dst.length, share = f && n ? Math.max(0, (f.sol - 0.0000051 * n) / (n + 1)) : 0;
-      t = !wTgt ? '<b>Split</b>: click the wallet to share from. It splits evenly with the ticked wallets.' : !n ? 'Tick the wallets to split into first: Cancel, tick them, Split.' : 'Split <b>' + ESC(wLbl(wTgt)) + '</b> evenly: <b>' + wsol(share) + ' SOL</b> to each of ' + n + ' wallet' + (n === 1 ? '' : 's') + ', it keeps the same.';
+      t = !wTgt ? 'Click the wallet to share SOL from. It splits evenly with the ticked wallets.' : !n ? 'Tick the wallets to split into first: Cancel, tick them, Split.' : 'Split <b>' + ESC(wLbl(wTgt)) + '</b> evenly: <b>' + wsol(share) + ' SOL</b> to each of ' + n + ' wallet' + (n === 1 ? '' : 's') + ', it keeps the same.';
       ok = !!wTgt && n > 0 && share > 0.0009;
     }
-    X.innerHTML = t + '<div class="row"><button class="no">Cancel</button><button class="go"' + (ok ? '' : ' disabled') + '>' + (wMode === 'con' ? 'Consolidate' : 'Split') + '</button></div>';
+    X.innerHTML = (tokOk ? '<div class="seg seg2 wseg"><button type="button" data-w="tok"' + (what === 'tok' ? ' class="on"' : '') + '>' + ESC(sym) + '</button><button type="button" data-w="sol"' + (what === 'sol' ? ' class="on"' : '') + '>' + CUR() + '</button></div>' : '')
+      + '<div class="wmxt">' + t + '</div><div class="row"><button class="no">Cancel</button><button class="go"' + (ok ? '' : ' disabled') + '>' + (wMode === 'con' ? 'Consolidate' : 'Split') + '</button></div>';
+    X.querySelectorAll('.wseg button').forEach(b => { b.onclick = () => { wWhat = b.dataset.w; wTgt = null; wmRender(); }; });
     X.querySelector('.no').onclick = () => { wMode = null; wTgt = null; wmRender(); };
     X.querySelector('.go').onclick = wmGo;
   }
   async function wmGo() {
-    const m = wMode, t = wTgt, go = $('.wmx .go'); go.disabled = true; go.textContent = m === 'con' ? 'Moving…' : 'Splitting…';
-    const r = m === 'con' ? await send('consolidate', { to: t }) : await send('split', { from: t, to: WL.filter(w => w.sel && w.pub !== t).map(w => w.pub) });
+    const m = wMode, t = wTgt, tok = wWhat === 'tok' && WL.some(w => w.tok > 0), go = $('.wmx .go'); go.disabled = true; go.textContent = m === 'con' ? 'Moving…' : 'Splitting…';
+    const r = tok ? await send(m === 'con' ? 'tokConsolidate' : 'tokSplit', { a: A, isMint: isMintPage(), to: t })
+      : m === 'con' ? await send('consolidate', { to: t }) : await send('split', { from: t, to: WL.filter(w => w.sel && w.pub !== t).map(w => w.pub) });
     wMode = null; wTgt = null;
-    if (r.err) { status((m === 'con' ? 'Consolidate: ' : 'Split: ') + r.err, 'bad'); wmPaint(); return; }
+    const nm = (m === 'con' ? 'Consolidate' : 'Split') + (tok ? ' ' + ((WL.find(w => w.sym) || {}).sym || '') : '') + ': ';
+    if (r.err) { status(nm + r.err, 'bad'); wmPaint(); return; }
     const L = r.list || [], n = L.filter(x => x.sig).length, bad = L.filter(x => x.err).map(x => x.label + ': ' + x.err);
-    status((m === 'con' ? 'Consolidate: ' : 'Split: ') + n + '/' + L.length + ' transfers landed, ' + wsol(r.sol || 0) + ' SOL' + (bad.length ? ' · ' + bad.join(' · ') : ''), bad.length ? (n ? '' : 'bad') : 'ok');
+    status(nm + n + '/' + L.length + ' transfers landed' + (tok ? '' : ', ' + wsol(r.sol || 0) + ' SOL') + (bad.length ? ' · ' + bad.join(' · ') : ''), bad.length ? (n ? '' : 'bad') : 'ok');
     window.hkSound(n ? 'buy' : 'fail'); refreshBal(); wmPaint();
   }
   WM.querySelector('.wmc').onclick = () => { if (BSCM()) return; wMode = wMode === 'con' ? null : 'con'; wTgt = null; wmRender(); };
   WM.querySelector('.wms').onclick = () => { if (BSCM()) return; wMode = wMode === 'spl' ? null : 'spl'; wTgt = null; wmRender(); };
+  function wmPlace() {   /* beside the panel, its full height: right of it, or left when the screen has no room */
+    if (WM.hidden) return; const r = P.getBoundingClientRect(), w = WM.offsetWidth * Z;
+    let x = r.right + 6; if (x + w > innerWidth - 4) x = r.left - 6 - w; if (x < 4) x = Math.max(4, innerWidth - w - 4);
+    WM.style.left = x / Z + 'px'; WM.style.top = r.top / Z + 'px'; WM.style.height = Math.max(260, r.height) / Z + 'px';
+  }
+  let wmT = 0;
   function wmOpen() {
     WM.hidden = false; $('.wal').classList.add('on'); $('.wal').setAttribute('aria-expanded', 'true');
-    const r = $('.wal').getBoundingClientRect(), w = WM.offsetWidth * Z;
-    WM.style.left = Math.min(Math.max(8, r.right - w), innerWidth - w - 8) / Z + 'px'; WM.style.top = Math.min(r.bottom + 6, innerHeight - 200) / Z + 'px';
+    wmPlace(); clearInterval(wmT); wmT = setInterval(wmPlace, 200);
     wmPaint();
   }
-  const wmClose = () => { WM.hidden = true; wMode = null; wTgt = null; WM.classList.remove('pick'); $('.wmx').hidden = true; $('.wal').classList.remove('on'); $('.wal').setAttribute('aria-expanded', 'false'); };
+  const wmClose = () => { WM.hidden = true; clearInterval(wmT); wMode = null; wTgt = null; WM.classList.remove('pick'); $('.wmx').hidden = true; $('.wal').classList.remove('on'); $('.wal').setAttribute('aria-expanded', 'false'); };
   $('.wal').onclick = e => { e.stopPropagation(); if (WM.hidden) wmOpen(); else wmClose(); };
-  WM.querySelector('.wmg').onclick = () => { wmClose(); send('openSettings', { add: true }); };
   document.addEventListener('pointerdown', e => { if (!WM.hidden && !e.composedPath().includes(host)) wmClose(); }, true);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !WM.hidden) wmClose(); }, true);
   $('.kbt').onclick = () => { C.hk = !C.hk; chrome.storage.local.set({ hk: C.hk }); build(); };
@@ -1208,7 +1438,7 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
      hands the key over). Never while typing; only real key presses (a page script cannot fake one). */
   const hotkey = h => {   /* h = { s: 'b' | 's', i: key number } */
     if (!C || !C.hk || !A || P.hidden || !h) return false;
-    if (h.s === 'b' && BROW()[h.i] != null) { trade(A, 'buy', +BROW()[h.i], $$('.rb .c')[h.i]); return true; }   /* BNB mode buys its BNB amounts */
+    if (h.s === 'b' && BROW()[h.i] != null) { buyV(BROW()[h.i], $$('.rb .c')[h.i]); return true; }   /* BNB mode buys its BNB amounts */
     if (h.s === 's' && SROW()[h.i] != null) { sellKey(SROW()[h.i], $$('.rs .c')[h.i]); return true; }   /* 3.29.4: the worker checks the chain itself */
     return false;
   };
@@ -1246,19 +1476,40 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
      comes every block). A coin traded through Jupiter needs a route from the network, so while the panel is open on it every key is kept
      built ahead (refreshed every 6 s, inside Jupiter's limits): the click only signs and sends */
   const NATV = new Map();
-  setInterval(() => {
+  /* 3.31.1: BNB hotkeys: the four buys (and the four sells when the coin is held) kept ready every 1.8 s while hotkeys are on */
+  function hkReady() { if (!C || !C.hk || PAPER || !A || !isBsc(A) || STB() || P.hidden || document.visibilityState !== 'visible' || editing) return;
+    const buys = BROW().slice(0, 4).map(v => nat(v)).filter(n => n > 0), sells = last && +last.raw > 0 ? SROW().slice(0, 4).map(v => pctOf(+v)).filter(x => x != null) : [];
+    if (buys.length || sells.length) send('bscPrepAll', { token: A, buys, sells }); }
+  setInterval(hkReady, 1800);
+  /* 3.32.1 (owner 1201, Groktimus: a sell click waited 11 s at the top): the keys are built one after another (were all 8 at once, which
+     spent Jupiter's window before the limit check saw it), the sells first while you hold, and nothing while a sell of yours is going */
+  /* 3.35.0 (owner 1205: "trades take a couple of seconds"): the keys are built again right after your position changes (a trade landed), not
+     at the next 6 s round, so the next click (a sell after a buy, the next sell) is ready and only signs and sends */
+  let krRun = false, krAgain = false, krT = 0;
+  function krSoon() { clearTimeout(krT); krT = setTimeout(() => kr(true), 350); }
+  setInterval(() => kr(false), 6000);
+  function kr(force) {
+    if (krRun) { if (force) krAgain = true; return; }
+    if (force && selling) { krSoon(); return; }   /* your sell is still going: built the moment it is done */
     if (PAPER || !A || isBsc(A) || P.hidden || document.visibilityState !== 'visible' || !C || editing) return;
-    const a = A, im = isMintPage(), nv = NATV.get(a);
-    if (nv === undefined) { NATV.set(a, null); send('prep', { a, sol: BROW()[0], isMint: im }).then(r => { NATV.set(a, r && !r.err ? !!r.native : undefined); }); return; }
+    const bm = STBM(), a = A, im = isMintPage(), nk = a + '|' + (bm || ''), nv = bm ? false : NATV.get(nk);   /* 3.33.0: a USDC / USD1 trade is always a Jupiter one */
+    const n0 = nat(BROW()[0]); if (!(n0 > 0) && !bm) return;   /* 3.30.0: $ keys are built ahead as their SOL amount */
+    if (nv === undefined) { NATV.set(nk, null); send('prep', { a, sol: n0, isMint: im }).then(r => { NATV.set(nk, r && !r.err ? !!r.native : undefined); }); return; }
     if (nv !== false) return;
-    for (const v of BROW()) send('prep', { a, sol: v, isMint: im });
-    if (last && +last.raw > 0) for (const v of SROW()) { const pc = pctOf(+v); if (pc != null) send('prep', { a, side: 'sell', pct: pc, isMint: im }); }
-  }, 6000);
+    const jobs = [];
+    if (last && +last.raw > 0) for (const v of SROW()) { const pc = pctOf(+v); if (pc != null) jobs.push(Object.assign({ a, side: 'sell', pct: pc, isMint: im }, bm ? { base: bm } : {})); }
+    for (const v of BROW()) { if (bm) { if (+v > 0) jobs.push({ a, usd: +v, base: bm, isMint: im }); continue; } const n = nat(v); if (n > 0) jobs.push({ a, sol: n, isMint: im }); }
+    krRun = true;
+    (async () => { try { for (const j of jobs) { if (A !== a || STBM() !== bm || selling || P.hidden) break; await Promise.race([send('prep', j), new Promise(z => setTimeout(z, 8000))]); } } catch (_) {} finally { krRun = false; if (krAgain) { krAgain = false; setTimeout(() => kr(false), 50); } } })();
+  }
   const warm = (a, v, isMint, side) => {   /* get the trade ready while the mouse rests on the button (150 ms): the click only signs and sends */
-    clearTimeout(wD); if (!a || !(v > 0) || isBsc(a)) return; side = side || 'buy';
+    clearTimeout(wD); if (!a || !(v > 0)) return; side = side || 'buy';
     if (side === 'sell' && !(last && +last.raw > 0)) return;
-    wD = setTimeout(() => { const k = side + a + '|' + v + '|' + (last ? last.raw : ''); if (k === wK && Date.now() - wT < 1500) return; wK = k; wT = Date.now(); send('prep', side === 'buy' ? { a, sol: v, isMint } : { a, side, pct: v, isMint }); }, 150);
+    if (isBsc(a)) { if (PAPER || STB()) return; wD = setTimeout(() => send('bscPrep', side === 'buy' ? { token: a, bnb: v } : { token: a, side, pct: v }), 120); return; }   /* 3.30.1 */
+    const bm = STBM();   /* 3.33.0: v of a buy is then dollars */
+    wD = setTimeout(() => { const k = side + a + '|' + v + '|' + (bm || '') + '|' + (last ? last.raw : ''); if (k === wK && Date.now() - wT < 1500) return; wK = k; wT = Date.now(); send('prep', side === 'buy' ? (bm ? { a, usd: v, base: bm, isMint } : { a, sol: v, isMint }) : Object.assign({ a, side, pct: v, isMint }, bm ? { base: bm } : {})); }, 150);
   };
+  const warmBuy = v => { if (STB() && !PAPER) { warm(A, +v, isMintPage()); return; } const n = nat(v); if (n > 0) warm(A, n, isMintPage()); };
   /* Callout: posts from your pump.fun login in this Chrome (the same request as pump.fun's own Callout button) */
   const CS = { 'ELIGIBLE': ['Ready to post', 'ok'], 'CALLED': ['Already called', ''], 'LOGIN': ['Log in to pump.fun', 'bad'], 'VERIFY': ['Open pump.fun once', 'bad'], 'INSUFFICIENT_BALANCE': ['Hold the coin first', ''] };
   const cStat = (v, k) => { const e = $('.cst'); e.textContent = v || ''; e.className = 'rt cst' + (k ? ' ' + k : ''); e.title = v || ''; };
@@ -1618,7 +1869,7 @@ button.c,.rs button.c{box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),inset 0 -
     baseAt = Date.now() + 1500; connect(); route(); setInterval(route, 300);
     refreshBal(); setInterval(() => { if (A && !busy && !document.hidden) refreshBal(); }, 30000);
     addEventListener('resize', () => { const r = P.getBoundingClientRect(); place(r.left, r.top); });
-    chrome.storage.onChanged.addListener(async (ch, area) => { if (area !== 'local' || ch.at || ch.pwid || ch.pkh || ch.paper || ch.iid || ch.tping2 || ch.ext || ch.sellMode || ch.sellSol || ch.sellSol2 || ch.min || ch.led || ch.cShut2 || ch.pfCalled || ch.sellExact) return; C = await send('cfg'); build(); });
+    chrome.storage.onChanged.addListener(async (ch, area) => { if (area !== 'local' || ch.at || ch.pwid || ch.pkh || ch.paper || ch.iid || ch.tping2 || ch.ext || ch.sellMode || ch.sellSol || ch.sellSol2 || ch.min || ch.led || ch.cShut2 || ch.pfCalled || ch.sellExact) return; C = await send('cfg'); build(); if (ch.solBase || ch.bscBase) { sbal = null; refreshBal(); if (last) paintPos(last); } });   /* 3.33.0: the currency switched in another tab */
   }
   init();
 })();
