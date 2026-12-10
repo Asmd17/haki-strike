@@ -139,6 +139,18 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid 
 .sv b{font-size:13px;font-weight:600;color:var(--t1);font-variant-numeric:tabular-nums;white-space:nowrap}
 .sv span{color:var(--t3);font-size:11.5px;font-variant-numeric:tabular-nums}
 .sv i{display:none}
+.trd{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 16px;cursor:pointer}
+.trd:hover{background:#191B24}
+.cd>.trd+.trd{border-top:1px solid var(--sep)}
+.trd:focus-visible{outline:2px solid rgba(255,255,255,.5);outline-offset:-2px}
+.trd .l{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.trd .l b{font-weight:500;font-size:13px;line-height:18px;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trd .l b em{font-style:normal;font-weight:600;color:var(--up);margin-right:6px}.trd .l b em.s{color:var(--dn)}
+.trd .l span{color:var(--t3);font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trd .l span u{text-decoration:none;color:var(--wn)}
+.trd .rv{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.trd .rv b{font-weight:600;font-size:13px;line-height:18px;color:var(--t1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.trd .rv span{color:var(--t3);font-size:12px;line-height:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sv.pv b.up{color:var(--up)}.sv.pv b.dn{color:var(--dn)}
 .sv.pv button{cursor:pointer;border-radius:8px;transition:background .12s}.sv.pv button:hover{background:rgba(255,255,255,.03)}
 .sv.pv button:focus-visible{outline:2px solid rgba(255,255,255,.5);outline-offset:-2px}
@@ -148,7 +160,7 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid 
 .spg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .spg>div{padding:14px 16px;display:grid;gap:4px}.spg>div+div{border-left:1px solid var(--sep)}
 .spg span{color:var(--t3);font-size:12px}.spg b{font-size:18px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums}
-html:not(.win) .spg{grid-template-columns:repeat(2,minmax(0,1fr))}html:not(.win) .spg>div:nth-child(3){border-left:0}
+.row.warn #spdG{color:#F5A524}html:not(.win) .spg{grid-template-columns:repeat(2,minmax(0,1fr))}html:not(.win) .spg>div:nth-child(3){border-left:0}
 /* presets: P1 P2 P3, the chosen one red like the panel's */
 .seg{display:inline-grid;grid-auto-flow:column;gap:2px;padding:3px;border-radius:10px;background:var(--fd);border:1px solid var(--fdb)}
 .seg button{all:unset;height:28px;min-width:44px;padding:0 10px;box-sizing:border-box;border-radius:7px;text-align:center;font:600 12.5px/28px HakiGeist,system-ui,sans-serif;color:var(--t3);cursor:pointer;transition:background-color .12s,color .12s}
@@ -250,15 +262,18 @@ html.win .bar{left:216px;padding:12px 40px}
   <div class="st" id="wst" role="status" aria-live="polite"></div>
  </section>
  <section>
-  <div class="sh"><h2>BSC</h2></div>
+  <div class="sh"><h2>BSC</h2><div class="r" id="bOpen" hidden><button class="sec sm" id="bAddBtn">Add wallet</button></div></div>
   <div class="cd wl" id="bList"></div>
+  <div class="note" id="bHint" hidden>Tick the wallets that trade in the panel's wallet menu on a BNB coin: a buy's amount is shared between them (1 BNB on 2 wallets = 0.5 each), each sells its own %.</div>
   <div class="cd pad" id="bNew" hidden>
    <label>BSC private key<input id="bKey" type="password" autocomplete="off" spellcheck="false" placeholder="0x…"></label>
+   <label>Name<input id="bLabel" maxlength="24" placeholder="Optional" autocomplete="off"></label>
    <label id="bPl">Your HAKI Strike password<input id="bPass" type="password" autocomplete="current-password"></label>
    <button class="pri" id="bGo">Add BSC wallet</button>
    <div class="note" style="margin:0">Trades four.meme, Flap and PancakeSwap coins on GMGN, Terminal and Axiom.</div>
   </div>
   <div class="cd pad" id="bExp" hidden>
+   <label id="bxWl" hidden>Wallet<select id="bxW"></select></label>
    <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end"><label>Show its private key: your HAKI Strike password<input id="bxPass" type="password" autocomplete="current-password"></label><button class="sec" id="bxGo" type="button">Show key</button></div>
    <div id="bxOut" hidden><div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-top:8px"><label>Private key. Anyone who has it controls this wallet: paste it only into your own wallet app<input id="bxKey" readonly spellcheck="false" autocomplete="off"></label><button class="sec" id="bxCopy" type="button">Copy</button></div></div>
   </div>
@@ -291,9 +306,16 @@ html.win .bar{left:216px;padding:12px 40px}
    <div class="th"><span></span><span class="hc"><span>Today</span><span>7 days</span><span>All time</span></span></div>
    <div class="tr" id="pnlB"><span class="tl">PnL</span><div class="sv pv" id="pnlV"></div></div>
    <div class="tr" id="sav"><span class="tl">Fees saved</span><div class="sv" id="savV"></div></div>
+   <div class="tr" id="feeB"><span class="tl">Fees paid</span><div class="sv" id="feeV"></div></div>
+   <div class="tr" id="platB" hidden><span class="tl">Site fees</span><div class="sv" id="platV"></div></div>
    <div class="tr" id="volB"><span class="tl">Volume</span><div class="sv" id="volBV"></div></div>
   </div>
-  <div class="note">In SOL. Fees saved: the 1% a terminal would have charged you.</div>
+  <div class="note" id="savNote">In SOL. Fees saved: the 1% a terminal would have charged you. Fees paid: network fee, priority fee and bribe of the panel's trades.</div>
+ </section>
+ <section id="trBox" hidden>
+  <div class="sh"><h2>Recent trades</h2></div>
+  <div class="cd" id="trL"></div>
+  <div class="note">What each trade paid. Click a trade to open it in the explorer.</div>
  </section>
 </div>
 
@@ -354,6 +376,14 @@ html.win .bar{left:216px;padding:12px 40px}
    <div class="row"><span class="l"><b>Quick buy amount</b><span>When the site shows no amount</span></span><span class="ctl"><span class="in w-m"><input id="quick" inputmode="decimal"><i>SOL</i></span></span></div>
   </div>
  </section>
+ <section>
+  <div class="sh"><h2>List marks</h2></div>
+  <div class="cd">
+   <div class="row"><span class="l"><b>Fake volume</b><span>Fees against volume: bots that trade with themselves pay almost none. Red = fake, amber = look twice</span></span><span class="ctl"><select id="fvMode" aria-label="Fake volume" class="w-m"><option value="dim">Mark and dim</option><option value="mark">Mark only</option><option value="off">Off</option></select></span></div>
+   <div class="row"><span class="l"><b>Launch mark</b><span>How high a new coin went in its first 5 s: x1.6 and more = bought in bulk at launch</span></span><span class="ctl"><input id="b0" type="checkbox" aria-label="Launch mark"></span></div>
+   <div class="row"><span class="l"><b>Own website</b><span>Coins with their own site: green = named like the coin, "2mo" = its domain is 2 months old (older than the coin: a project)</span></span><span class="ctl"><select id="siteMode" aria-label="Own website" class="w-m"><option value="mark">Mark</option><option value="only">Mark, dim the rest</option><option value="off">Off</option></select></span></div>
+  </div>
+ </section>
 </div>
 
 <!-- ============ Speed and fees ============ -->
@@ -370,7 +400,9 @@ html.win .bar{left:216px;padding:12px 40px}
   <div class="sh"><h2>Your speed</h2><span class="n" id="spdN" style="margin-left:auto;font-size:12px"></span></div>
   <div class="cd">
    <div class="spg"><div><span>Click to sent</span><b id="spdC">–</b></div><div><span>Sent to landed</span><b id="spdL">–</b></div><div><span>In the next block</span><b id="spdB">–</b></div><div><span>Saved on fees</span><b id="spdS">–</b></div></div>
-   <div class="row"><span class="l"><b>Skip sandwich validators</b><span>A trade is not sent while the known sandwich validator makes the slots (0.1 % of the time, at most ~2.4 s). Every trade is checked after it lands; a sandwich is shown to you, it never holds your next trades</span></span><span class="ctl"><input id="mevGuard" type="checkbox" aria-label="Skip sandwich validators"></span></div>
+   <div class="row"><span class="l"><b>Helius Sender</b><span id="spdG">Checking…</span></span></div>
+   <div class="row"><span class="l"><b>Soru vs without</b><span id="spdSo">Trade a few times with Soru on (the button after P3): here you see how much sooner your trades land than without it</span></span></div>
+   <div class="row"><span class="l"><b>Skip sandwich validators</b><span>A trade waits while a known sandwich validator (4 on the list, ~0.1 % of the slots) makes a slot now or in the next 3 s: they hand trades to sandwich bots. About 1 trade in 200 waits, 2.6 s on average, at most 5 s. Every trade is checked after it lands and a sandwich is shown to you</span></span><span class="ctl"><input id="mevGuard" type="checkbox" aria-label="Skip sandwich validators"></span></div>
    <div class="row"><span class="l"><b>Self-tuning tip</b><span id="spdT">While your trades land in the next block, the tip and priority fee are eased down under your preset; slower landings put them back up</span></span><span class="ctl"><input id="autoSpeed" type="checkbox" aria-label="Self-tuning tip"></span></div>
   </div>
  </section>
@@ -424,7 +456,7 @@ html.win .bar{left:216px;padding:12px 40px}
  <div class="ph"><h1>Callout</h1><p>Posts from your pump.fun login in this Chrome. Log in on pump.fun once.</p></div>
  <section>
   <div class="sh"><h2>Saved texts</h2></div>
-  <textarea id="cTexts" rows="5" aria-label="Saved callout texts" placeholder="One text per line. ↻ in the panel puts the next one in."></textarea>
+  <textarea id="cTexts" rows="5" aria-label="Saved callout texts" placeholder="One text per line. {coin} = the coin's ticker. ↻ in the panel puts the next one in."></textarea>
  </section>
  <section>
   <div class="sh"><h2>Auto callout</h2></div>
@@ -445,6 +477,13 @@ html.win .bar{left:216px;padding:12px 40px}
    <div class="row"><span class="l"><b>Volume</b></span><span class="ctl"><input id="vol" type="range" min="0" max="1" step="0.05" aria-label="Volume"><span class="val" id="volV"></span></span></div>
   </div>
  </section>
+ <section>
+  <div class="sh"><h2>Page editor</h2></div>
+  <div class="cd" id="pedC">
+   <div class="row"><span class="l"><b>Edit the open page</b><span>Hide or move any part of Axiom, GMGN or Terminal. A part of a list card changes in every card. Esc leaves</span></span><span class="ctl"><button type="button" class="sec sm" id="pedGo">Edit page</button></span></div>
+  </div>
+  <div class="st" id="pedSt" role="status" aria-live="polite"></div>
+ </section>
 </div>
 
 <!-- ============ Connections ============ -->
@@ -453,6 +492,7 @@ html.win .bar{left:216px;padding:12px 40px}
  <section>
   <div class="cd">
    <div class="pad"><label>Jupiter API key<input id="jupKey" type="password" autocomplete="off" spellcheck="false" placeholder="Free at portal.jup.ag"></label></div>
+   <div class="pad"><label>Helius API key<input id="heliusKey" type="password" autocomplete="off" spellcheck="false" placeholder="Free at dashboard.helius.dev, for Helius Sender"></label></div>
    <div class="pad"><label>Own Solana RPC<input id="rpc" placeholder="https://…" autocomplete="off" spellcheck="false"></label></div>
   </div>
  </section>

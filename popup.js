@@ -43,13 +43,22 @@ async function spdPaint() {   /* 3.26.0 Your speed */
   $('spdN').textContent = r.n ? 'last ' + r.n + ' trades' : 'no trades measured yet';
   $('spdC').textContent = r.clickMs != null ? r.clickMs + ' ms' : '–'; $('spdL').textContent = r.landMs != null ? (r.landMs / 1000).toFixed(2) + ' s' : '–';
   $('spdB').textContent = r.next != null ? Math.round(r.next * 100) + '%' : '–'; $('spdS').textContent = r.saved > 0 ? r.saved.toFixed(4) + ' SOL' : '–';
+  /* 3.41.0 Helius Sender */
+  $('spdG').textContent = r.snd === 'key' ? 'On, with your Helius key: trades go to Helius Sender and your node at once'
+    : r.snd === 'rpc' ? 'On, with the key in your Helius RPC: trades go to Helius Sender and your node at once'
+    : 'Off: Helius closed its keyless Sender. Add a free Helius API key below (or use a Helius RPC). Until then trades go only through your RPC and no tip is paid';
+  $('spdG').closest('.row').classList.toggle('warn', !r.snd);
+  const so = r.soru; if (so && so.n >= 3 && so.t0 != null) {   /* 3.39.1 */
+    const s = x => (x / 1000).toFixed(2) + ' s', base = so.t0 + (so.press || 0), d = base - so.t;
+    $('spdSo').textContent = 'With Soru: press to landed ' + s(so.t) + ' (' + so.n + ' trades). Without: ' + s(base) + ' (' + so.n0 + ' trades' + (so.press ? ', your press ' + so.press + ' ms included' : '') + '). '
+      + (d >= 0 ? 'Soru is ' + s(d) + ' faster' : 'Soru is ' + s(-d) + ' slower') + (so.n < 10 ? ' (few trades yet)' : ''); }
   if (r.on && r.fac < 0.999) $('spdT').textContent = 'P' + r.preset + ' now pays tip ' + (+r.tipNow).toFixed(4) + ' (preset ' + (+r.tipCap).toFixed(4) + ') and priority ' + (+r.prioNow).toFixed(5) + ' (preset ' + (+r.prioCap).toFixed(5) + ') SOL: your trades land in the next block';
 }
 function hkNames() {   /* 3.20.6: the options read like the keys you press: Q, Space + Q, Ctrl + Q ... (with your first buy key) */
   const k = (String($('hkBuy').value || '').trim().split(/[\s,]+/)[0] || 'Q').toUpperCase().slice(0, 1) || 'Q';
   for (const o of $('hkMod').options) o.textContent = { none: k, space: 'Space + ' + k, ctrl: 'Ctrl + ' + k, alt: 'Alt + ' + k, shift: 'Shift + ' + k, off: 'Off' }[o.value];
 }
-const DEF = { autoSpeed: false, oneTx: true, autoSlip: true, mevGuard: true, buys: [0.1, 0.5, 1, 3.5], sells: [25, 50, 75, 100], quick: 0.1, slip: 20, tip: 0.001, presets: null, hk: true, hkMod: 'none', hkBuy: ['q', 'w', 'e', 'r'], hkSell: ['a', 's', 'd', 'f'], pulse: true, maxSol: 5, rpc: '', jupKey: '', cTexts: [], cAuto: false, cMin: 0.5, sound: true, vol: 0.7, ui: 0.85, pz: 1, autoFee: 'off' };
+const DEF = { autoSpeed: false, oneTx: true, autoSlip: true, mevGuard: true, buys: [0.1, 0.5, 1, 3.5], sells: [25, 50, 75, 100], quick: 0.1, slip: 20, tip: 0.001, presets: null, hk: true, hkMod: 'none', hkBuy: ['q', 'w', 'e', 'r'], hkSell: ['a', 's', 'd', 'f'], pulse: true, fvMode: 'dim', b0: true, siteMode: 'mark', maxSol: 5, rpc: '', jupKey: '', heliusKey: '', cTexts: [], cAuto: false, cMin: 0.5, sound: true, vol: 0.7, ui: 0.85, pz: 1, autoFee: 'off' };
 const $ = id => document.getElementById(id);
 const say = (el, t, k) => { $(el).textContent = t || ''; $(el).className = 'st' + (k ? ' ' + k : ''); };
 const nums = (s, n, lo, hi) => String(s).split(/[\s,;]+/).map(x => parseFloat(x.replace(',', '.'))).filter(x => x > lo && x <= hi).slice(0, n);
@@ -91,7 +100,39 @@ async function paintSav() {
   const cell = (k, v) => '<div><i>' + k + '</i><b>' + sol4(v) + '</b><span>' + (r.usd ? '$' + (v * r.usd).toFixed(2) : '') + '</span></div>';
   $('savV').innerHTML = cell('Today', r.today) + cell('7 days', r.week) + cell('All time', r.all);
   if (r.vol) $('volBV').innerHTML = cell('Today', r.vol.today) + cell('7 days', r.vol.week) + cell('All time', r.vol.all);   /* 3.12.10: buys + sells through the HAKI panel */
+  /* 3.45.0: what the panel's trades paid, and what the site took on trades made with its own buttons */
+  const F = r.fees; if (F) {
+    const fc = (k, q) => '<div title="' + k + ': ' + q.n + ' trades · network ' + f6(q.base) + ' · priority ' + f6(q.prio) + ' · bribe ' + f6(q.tip) + ' SOL"><i>' + k + '</i><b>' + sol4(q.base + q.prio + q.tip) + '</b><span>' + (r.usd ? '$' + ((q.base + q.prio + q.tip) * r.usd).toFixed(2) : '') + '</span></div>';
+    $('feeV').innerHTML = fc('Today', F.today) + fc('7 days', F.week) + fc('All time', F.all);
+    const pc = (k, q) => '<div title="' + k + ': ' + q.pn + ' trades made with the site\'s own buttons"><i>' + k + '</i><b>' + sol4(q.plat) + '</b><span>' + (r.usd ? '$' + (q.plat * r.usd).toFixed(2) : '') + '</span></div>';
+    $('platB').hidden = !(F.all.plat > 0); if (F.all.plat > 0) $('platV').innerHTML = pc('Today', F.today) + pc('7 days', F.week) + pc('All time', F.all);
+    $('savNote').textContent = 'In SOL. Fees saved: the 1% a terminal would have charged you. Fees paid: network fee, priority fee and bribe of the panel\'s trades.'
+      + (F.all.plat > 0 ? ' Site fees: what the site took on trades made with its own buttons' + (r.siteRate ? ' (' + (r.siteRate * 100).toFixed(2) + '% of ' + r.siteN + ' trades)' : '') + '.' : '');
+  }
+  paintTrades();
 }
+/* 3.45.0: the last trades of both chains, each with what it paid */
+const f6 = v => { v = +v || 0; return (v >= 0.001 ? v.toFixed(4) : v.toFixed(6)).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''); };
+async function paintTrades() {
+  const r = await ask('trades', { n: 30 }); const box = $('trL'); if (!box) return;
+  if (!r || r.err || !Array.isArray(r.rows) || !r.rows.length) { $('trBox').hidden = true; return; }
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const when = t => { const d = new Date(t), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); return t >= d0.getTime() ? hm : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + hm; };
+  box.innerHTML = r.rows.map(x => {
+    const sol = x.ch === 'sol', sym = x.sym ? (/^\$/.test(x.sym) ? x.sym : '$' + x.sym) : x.mint.slice(0, 4) + '…' + x.mint.slice(-4);
+    const amt = x.unit === '$' ? '$' + (+x.amt).toFixed(2) : (+x.amt).toFixed(x.amt >= 1 ? 3 : 4) + ' ' + x.unit;
+    const parts = sol ? (x.split ? ['network ' + f6(x.base), 'priority ' + f6(x.prio), 'bribe ' + f6(x.tip)] : []) : ['gas ' + f6(x.gas) + ' BNB'];
+    const site = x.ext ? (x.plat > 0 ? '<u>site fee ' + f6(x.plat) + '</u>' : 'made on the site') : '';
+    const sub = [when(x.t)].concat(site ? [site] : [], sol ? parts : []).join(' · ');
+    const fee = sol ? 'fees ' + f6(x.gas + (x.ext ? x.plat : 0)) : 'gas ' + f6(x.gas);
+    const u = x.sig ? (sol ? 'https://solscan.io/tx/' + x.sig : 'https://bscscan.com/tx/' + x.sig) : '';
+    return '<button type="button" class="trd"' + (u ? ' data-tx="' + esc(u) + '"' : '') + ' title="' + esc(when(x.t) + ' · ' + (x.side === 'buy' ? 'Buy ' : 'Sell ') + sym + ' · ' + amt + (parts.length ? ' · ' + parts.join(', ') : '') + (x.ext ? ' · made with the site\'s own buttons' + (x.plat > 0 ? ', site fee ' + f6(x.plat) + ' SOL' : '') : '')) + '">'
+      + '<span class="l"><b><em class="' + (x.side === 'buy' ? 'b' : 's') + '">' + (x.side === 'buy' ? 'Buy' : 'Sell') + '</em>' + esc(sym) + '</b><span>' + sub + '</span></span>'
+      + '<span class="rv"><b>' + esc(amt) + '</b><span>' + fee + '</span></span></button>';
+  }).join('');
+  $('trBox').hidden = false;
+}
+document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-tx]'); if (!t) return; const u = t.dataset.tx; if (/^https:\/\/(solscan\.io|bscscan\.com)\/tx\/[A-Za-z0-9]+$/.test(u)) chrome.tabs.create({ url: u }); });
 /* 3.12.15: PnL today / 7 days / all time; a click opens the share card of that period */
 const SHI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>';
 async function paintPnl() {
@@ -261,7 +302,7 @@ $('bkOut').onclick = async () => {
   const d = new Date(), name = 'haki-strike-backup-' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '.json';
   const url = URL.createObjectURL(new Blob([JSON.stringify({ haki: 'strike-backup', v: 1, at: Date.now(), ver: chrome.runtime.getManifest().version, data: all })], { type: 'application/json' }));
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
-  say('bkst', 'Saved ' + name + ' (' + ((all.wallets || []).length) + ' Solana wallet(s)' + ((all.bwallets || []).length ? ', BSC wallet' : '') + '). Keep it safe: it opens with your password.' + (lw ? ' Launch wallets are not in it: claim their fees first (Multi launch → Claim now).' : ''), 'ok');
+  say('bkst', 'Saved ' + name + ' (' + ((all.wallets || []).length) + ' Solana wallet(s)' + ((all.bwallets || []).length ? ', ' + all.bwallets.length + ' BSC wallet(s)' : '') + '). Keep it safe: it opens with your password.' + (lw ? ' Launch wallets are not in it: claim their fees first (Multi launch → Claim now).' : ''), 'ok');
 };
 $('bkIn').onclick = () => $('bkFile').click();
 $('bkFile').onchange = async () => {
@@ -290,7 +331,7 @@ async function load0() {
   const bs = await chrome.storage.local.get({ bscBuys: [0.01, 0.05, 0.1, 0.25], bscSlip: 15, bscGwei: 0, maxBnb: 2, preset: 0 });
   $('bBuys').value = bs.bscBuys.join(', '); $('bSlip').value = bs.bscSlip; $('bGwei').value = bs.bscGwei; $('maxBnb').value = bs.maxBnb;
   mxFill(); pShow([0, 1, 2].includes(+bs.preset) ? +bs.preset : 0);
-  $('maxSol').value = c.maxSol; $('cTexts').value = (c.cTexts || []).filter(t => t !== 'Looks good, aiming for 2x').join('\n'); $('cAuto').checked = !!c.cAuto; $('cMin').value = c.cMin; $('rpc').value = c.rpc; $('jupKey').value = c.jupKey; $('pulse').checked = !!c.pulse; $('autoSlip').checked = c.autoSlip !== false; $('oneTx').checked = c.oneTx !== false; $('autoSpeed').checked = c.autoSpeed !== false; $('mevGuard').checked = c.mevGuard !== false; spdPaint(); $('autoFee').value = ['fast', 'eco', 'off'].includes(c.autoFee) ? c.autoFee : 'fast'; $('sound').checked = c.sound !== false; $('vol').value = c.vol; $('volV').textContent = Math.round(c.vol * 100) + '%'; $('ui').value = c.pz; $('uiV').textContent = Math.round(c.pz * 100) + '%';
+  $('maxSol').value = c.maxSol; $('cTexts').value = (c.cTexts || []).filter(t => t !== 'Looks good, aiming for 2x').join('\n'); $('cAuto').checked = !!c.cAuto; $('cMin').value = c.cMin; $('rpc').value = c.rpc; $('jupKey').value = c.jupKey; $('heliusKey').value = c.heliusKey || ''; $('pulse').checked = !!c.pulse; $('fvMode').value = ['dim', 'mark', 'off'].includes(c.fvMode) ? c.fvMode : 'dim'; $('b0').checked = c.b0 !== false; $('siteMode').value = ['mark', 'only', 'off'].includes(c.siteMode) ? c.siteMode : 'mark'; $('autoSlip').checked = c.autoSlip !== false; $('oneTx').checked = c.oneTx !== false; $('autoSpeed').checked = c.autoSpeed !== false; $('mevGuard').checked = c.mevGuard !== false; spdPaint(); $('autoFee').value = ['fast', 'eco', 'off'].includes(c.autoFee) ? c.autoFee : 'fast'; $('sound').checked = c.sound !== false; $('vol').value = c.vol; $('volV').textContent = Math.round(c.vol * 100) + '%'; $('ui').value = c.pz; $('uiV').textContent = Math.round(c.pz * 100) + '%';
   paint();
 }
 $('iGo').onclick = async () => {
@@ -334,7 +375,7 @@ $('save').onclick = async () => {
   const presets = PRESETS.map((d, i) => { const o = old[i] || {}, b = { slip: num($('s' + i).value, 0.1, 100, d.slip), prio: num($('f' + i).value, 0, 0.01, d.prio), tip: num($('t' + i).value, 0, 0.01, d.tip) };
     return Object.assign({}, o, b, { sslip: num($('ss' + i).value, 0.1, 100, o.sslip ?? b.slip), sprio: num($('sf' + i).value, 0, 0.01, o.sprio ?? b.prio), stip: num($('st' + i).value, 0, 0.01, o.stip ?? b.tip) }); });
   await chrome.storage.local.set({ buys: buys.length ? buys : DEF.buys, sells: sells.length ? sells : DEF.sells, quick: num($('quick').value, 0.001, 100, DEF.quick),
-    presets, cTexts: $('cTexts').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 50), cAuto: $('cAuto').checked, cMin: num($('cMin').value, 0, 100, 0.5), maxSol: num($('maxSol').value, 0.001, 100, DEF.maxSol), rpc, jupKey: $('jupKey').value.trim(), ...(hkM === 'off' ? { hk: false } : { hk: true, hkMod: hkM, hkBuy: hkB, hkSell: hkS }), pulse: $('pulse').checked, autoSlip: $('autoSlip').checked, oneTx: $('oneTx').checked, autoSpeed: $('autoSpeed').checked, mevGuard: $('mevGuard').checked, autoFee: $('autoFee').value, sound: $('sound').checked, vol: +$('vol').value, pz: +$('ui').value,
+    presets, cTexts: $('cTexts').value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 50), cAuto: $('cAuto').checked, cMin: num($('cMin').value, 0, 100, 0.5), maxSol: num($('maxSol').value, 0.001, 100, DEF.maxSol), rpc, jupKey: $('jupKey').value.trim(), heliusKey: $('heliusKey').value.trim(), ...(hkM === 'off' ? { hk: false } : { hk: true, hkMod: hkM, hkBuy: hkB, hkSell: hkS }), pulse: $('pulse').checked, fvMode: $('fvMode').value, b0: $('b0').checked, siteMode: $('siteMode').value, autoSlip: $('autoSlip').checked, oneTx: $('oneTx').checked, autoSpeed: $('autoSpeed').checked, mevGuard: $('mevGuard').checked, autoFee: $('autoFee').value, sound: $('sound').checked, vol: +$('vol').value, pz: +$('ui').value,
     ...(bBuys.length === 4 ? { bscBuys: bBuys } : {}), bscSlip: num($('bSlip').value, 0.1, 100, 15), bscGwei: num($('bGwei').value, 0, 100, 0), maxBnb: num($('maxBnb').value, 0.001, 100, 2) });
   saved(); load();
 };
@@ -373,22 +414,27 @@ $('vol').addEventListener('input', () => { $('volV').textContent = Math.round($(
 $('ver').textContent = 'v' + chrome.runtime.getManifest().version;
 
 /* ---- BSC wallet (3.14.0) ---- */
-async function paintBsc() {
-  const r = await ask('bscWallet');
-  $('bExp').hidden = !r || !!r.none; $('dsBox').hidden = !r || !!r.none;
+let badding = false;
+async function paintBsc() {   /* 3.43.0: every BSC wallet (up to 20); the ticked ones trade (the panel's wallet menu) */
+  const r = await ask('bscWallet'), L = (r && !r.none && !r.err && r.list) || [];
+  $('bExp').hidden = !L.length; $('dsBox').hidden = !L.length;
   chrome.storage.local.get({ moralisKey: '' }).then(o => { $('dsKey').placeholder = o.moralisKey ? 'saved (paste a new one to replace it)' : 'not needed when you are logged in to pump.fun'; }).catch(() => {});
-  if (!r || r.none) { $('bList').innerHTML = ''; $('bList').hidden = true; $('bNew').hidden = false; $('bPl').hidden = false; return; }
-  $('bNew').hidden = true; $('bList').hidden = false;
-  $('bList').innerHTML = '<div class="wi"><span class="av" aria-hidden="true" style="background:#F0B90B;color:#000">B</span><span class="t"><b>' + esc(r.label || 'BSC wallet') + '</b><i>' + esc(r.addr.slice(0, 6) + '…' + r.addr.slice(-6)) + '</i></span>'
-    + (r.open ? '<span class="s">' + (r.bnb == null ? '–' : (+r.bnb).toFixed(4)) + BNBM + '</span>' : '<span class="s lk">Locked</span>')
-    + '<button class="rm" id="bRm" aria-label="Remove the BSC wallet" title="Remove this wallet from the extension (the coins stay on it)">' + RM + '</button></div>';
-  $('bRm').onclick = async () => { if (!confirm('Remove the BSC wallet from the extension? Its coins stay on the wallet; you can add it again with its private key.')) return; await ask('bscForget'); say('bst', 'BSC wallet removed', 'ok'); paintBsc(); };
+  $('bOpen').hidden = !L.length; $('bNew').hidden = !!L.length && !badding; $('bPl').hidden = false; $('bList').hidden = !L.length; $('bHint').hidden = L.length < 2;
+  $('bList').innerHTML = L.map(w => '<div class="wi"><span class="av" aria-hidden="true" style="background:#F0B90B;color:#000">' + esc((String(w.label).match(/\d+$/) || [String(w.label).trim()[0] || 'B'])[0].toUpperCase()) + '</span><span class="t"><b>' + esc(w.label) + (w.sel && L.length > 1 ? '<span class="on">trading</span>' : '') + '</b><i>' + esc(w.addr.slice(0, 6) + '…' + w.addr.slice(-6)) + '</i></span>'
+    + (w.open ? '<span class="s">' + (w.bnb == null ? '–' : (+w.bnb).toFixed(4)) + BNBM + '</span>' : '<span class="s lk">Locked</span>')
+    + '<button class="rm" data-brm="' + esc(w.addr) + '" aria-label="Remove ' + esc(w.label) + '" title="Remove this wallet from the extension (the coins stay on it)">' + RM + '</button></div>').join('');
+  $('bList').querySelectorAll('[data-brm]').forEach(b => { b.onclick = async () => {
+    if (!confirm('Remove this BSC wallet from the extension? Its coins stay on the wallet; you can add it again with its private key.')) return;
+    const q = await ask('bscForget', { addr: b.dataset.brm }); say('bst', q && q.err ? q.err : 'BSC wallet removed from the extension', q && q.err ? 'bad' : 'ok'); paintBsc(); }; });
+  const sel = $('bxW'), cur = sel.value; sel.innerHTML = L.map(w => '<option value="' + esc(w.addr) + '">' + esc(w.label + ' · ' + w.addr.slice(0, 6) + '…' + w.addr.slice(-4)) + '</option>').join('');
+  if (L.some(w => w.addr === cur)) sel.value = cur; $('bxWl').hidden = L.length < 2;
 }
+$('bAddBtn').onclick = () => { badding = !badding; paintBsc(); if (badding) $('bKey').focus(); };
 /* 3.29.32 the BSC wallet's private key, to add the same wallet elsewhere: your password every time, shown 60 s, then cleared */
 let bxT = 0;
 const bxHide = () => { $('bxKey').value = ''; $('bxOut').hidden = true; };
 $('bxGo').onclick = async () => {
-  const r = await ask('bscExport', { pass: $('bxPass').value }); $('bxPass').value = '';
+  const r = await ask('bscExport', { pass: $('bxPass').value, addr: $('bxW').value || undefined }); $('bxPass').value = '';
   if (!r || r.err) { say('bst', (r && r.err) || 'failed', 'bad'); return; }
   $('bxKey').value = r.key; $('bxOut').hidden = false; say('bst', 'Shown for 60 s (wallet ' + r.addr + ')', 'ok'); clearTimeout(bxT); bxT = setTimeout(bxHide, 60000);
 };
@@ -419,10 +465,11 @@ $('dsGo').onclick = async () => {
   dsRun = false; $('dsGo').textContent = 'Sell dust'; $('dsFind').disabled = false; paintBsc();
 };
 $('bGo').onclick = async () => {
-  say('bst', 'Adding…'); const r = await ask('bscImport', { secret: $('bKey').value, pass: $('bPass').value });
+  say('bst', 'Adding…'); const r = await ask('bscImport', { secret: $('bKey').value, pass: $('bPass').value, label: $('bLabel').value });
   $('bKey').value = ''; $('bPass').value = '';
   if (!r || r.err) { say('bst', (r && r.err) || 'failed', 'bad'); return; }
-  say('bst', 'BSC wallet added: ' + r.addr.slice(0, 6) + '…' + r.addr.slice(-4), 'ok'); paintBsc();
+  $('bLabel').value = ''; badding = false;
+  say('bst', (r.label || 'BSC wallet') + ' added: ' + r.addr.slice(0, 6) + '…' + r.addr.slice(-4) + (r.n > 1 ? '. Tick it in the panel’s wallet menu (on a BNB coin) to trade with it' : ''), 'ok'); paintBsc();
 };
 (async () => {
   paintBsc();
@@ -486,3 +533,20 @@ $('snSave').onclick = async () => { const set = { auto: $('snAuto').checked }; S
   const r = await ask('snipeCfg', { set }).catch(e => ({ err: String(e.message || e) })); if (r && r.err) { say('snSt', r.err, 'bad'); snLoad(true); return; } snPaint(r, true); say('snSt', set.auto ? 'Saved. Auto snipe is on: keep Chrome open.' : 'Saved.', 'ok'); };
 $('snReset').onclick = async () => { if (!confirm('Reset the snipe results (net, history)? This also frees the loss cap.')) return; snPaint(await ask('snipeCfg', { reset: true }), false); say('snSt', 'Results reset.', 'ok'); };
 ask('cfg').then(c => { if (c && c.snipe) { $('snpTab').hidden = false; snLoad(true); setInterval(() => { if (!document.querySelector('[data-p="m"]').hidden) snLoad(false); }, 3000); } }).catch(() => {});
+/* 3.47.0: the page editor: start it on the open site tab; the pages with changes, each with its own reset */
+async function paintPed() {
+  const box = document.getElementById('pedC'); if (!box) return; box.querySelectorAll('.pedp').forEach(x => x.remove());
+  const { ped = {} } = await chrome.storage.local.get({ ped: {} });
+  for (const [k, R] of Object.entries(ped)) { if (!Array.isArray(R) || !R.length) continue;
+    const d = document.createElement('div'); d.className = 'row pedp';
+    d.innerHTML = '<span class="l"><b></b><span></span></span><span class="ctl"><button type="button" class="sec sm">Undo all</button></span>';
+    d.querySelector('b').textContent = k; d.querySelector('.l span').textContent = R.filter(r => r.k === 'hide').length + ' hidden, ' + R.filter(r => r.k === 'move').length + ' moved';
+    d.querySelector('button').onclick = async () => { const { ped: P = {} } = await chrome.storage.local.get({ ped: {} }); delete P[k]; await chrome.storage.local.set({ ped: P }); paintPed(); };
+    box.appendChild(d); }
+}
+document.getElementById('pedGo').addEventListener('click', async () => {
+  const st = document.getElementById('pedSt'); st.textContent = ''; st.className = 'st';
+  const r = await ask('pageEdit'); if (!r || r.err) { st.textContent = (r && r.err) || 'Could not start the editor'; st.className = 'st bad'; return; }
+  st.textContent = 'Editing ' + r.key + ' in Chrome. Esc or Done there to leave.'; st.className = 'st ok';
+});
+paintPed(); chrome.storage.onChanged.addListener((ch, a) => { if (a === 'local' && ch.ped) paintPed(); });

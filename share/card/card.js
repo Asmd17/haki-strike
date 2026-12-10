@@ -140,7 +140,12 @@ const bnbL = v => Math.abs(v) >= 100 ? Math.abs(v).toFixed(1) : Math.abs(v) >= 1
 const SOLM = '<span class="sb"><svg viewBox="0 0 398 312" aria-hidden="true"><path d="M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1z"/><path d="M64.6 3.8C67.1 1.4 70.4 0 73.8 0h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1z"/><path d="M333.1 120.1c-2.4-2.4-5.7-3.8-9.2-3.8H6.5c-5.8 0-8.7 7-4.6 11.1l62.7 62.7c2.4 2.4 5.7 3.8 9.2 3.8h317.4c5.8 0 8.7-7 4.6-11.1z"/></svg></span>';
 /* the badge goes on the headline amounts (the big number and the line under it); the ledger and the day rows show plain numbers in SOL
    (one mark per card, the columns keep their width) */
-const UV = (num, wrap, head) => C.chain === 'SOL' ? (head ? `<span class="sv" aria-label="SOL">${SOLM}${num}</span>` : num) : `${num}${wrap(esc(C.chain || 'BNB'))}`;
+/* 3.42.4 (owner 1207, BNB card: "the numbers run into each other and there is no BNB mark"): BNB gets the SOL treatment, its own mark
+   (the BNB diamond, BNB gold) before the headline amount and plain numbers in the ledger: the unit word after each value overran the
+   next column (0.5100 BNB 1.378 BNB ...) */
+const BNBM = '<span class="sb bn"><svg viewBox="0 0 2500 2500" aria-hidden="true"><path d="M764.48,1050.52,1250,565l485.75,485.73,282.5-282.5L1250,0,482,768l282.49,282.5M0,1250,282.51,967.45,565,1249.94,282.49,1532.45Zm764.48,199.51L1250,1935l485.74-485.72,282.65,282.35-.14.15L1250,2500,482,1732l-.4-.4,282.91-282.12M1935,1250.12l282.51-282.51L2500,1250.1,2217.5,1532.61ZM1536.52,1249.85h.12L1250,963.19,1038.13,1175h0l-24.34,24.35-50.2,50.21-.4.39.4.41L1250,1536.81l286.66-286.66.14-.16-.26-.14"/></svg></span>';
+const MARK = { SOL: SOLM, BNB: BNBM }, CH = C.chain || 'BNB';
+const UV = (num, wrap, head) => MARK[CH] ? (head ? `<span class="sv" aria-label="${esc(CH)}">${MARK[CH]}${num}</span>` : num) : `${num}${wrap(esc(CH))}`;
 const money = (u, b) => UNIT === 'bnb' && b != null ? `${UV(bnbL(b), x => `<small>${x}</small>`)}` : usd(u);
 const hero = (mx, mn) => `<div class="big fit" data-fit="${mx},${mn}">${HIDE ? pct(C.pnlPct) : UNIT === 'bnb' ? `${UV(sgn(C.pnlBnb) + bnbL(C.pnlBnb), x => `<span class="u">${x}</span>`, 1)}` : sgn(C.pnlUsd) + usd(C.pnlUsd)}</div>`;
 const sec = HIDE ? `<div class="sec priv">${KIND === '1d' ? 'Return on the day' : 'Return on entry'} · amounts hidden</div>` : UNIT === 'bnb' ? `<div class="sec"><span>${pct(C.pnlPct)}</span><i></i><span>${sgn(C.pnlUsd)}${usd(C.pnlUsd)}</span></div>` : `<div class="sec"><span>${pct(C.pnlPct)}</span><i></i><span>${UV(sgn(C.pnlBnb) + bnb(C.pnlBnb), x => `<span class="u">${x}</span>`, 1)}</span></div>`;

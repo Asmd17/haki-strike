@@ -42,8 +42,8 @@ chrome.runtime.onInstalled.addListener(async d => {
    tip (the least at which Helius Sender sends to Jito and the SWQOS lanes at once); P3's 0.005 + 0.005 paid 5x for almost nothing.
    P3 = priority 0.002 + tip 0.001 (~0.003 SOL a trade): twice P2's place in the block when many trade the same coin in the same slot. */
 const PRESETS = [{ slip: 20, prio: 0.0002, tip: 0.0002, sslip: 100 }, { slip: 25, prio: 0.001, tip: 0.001, sslip: 100 }, { slip: 30, prio: 0.002, tip: 0.001, sslip: 100 }];
-const DEF = { autoSpeed: false, feeMig: 0, presetMig: 0, presetMig2: 0, oneTx: true, autoSlip: true, mevGuard: true, bscBuys: [0.01, 0.05, 0.1, 0.25], bscBuys2: [0.02, 0.2, 0.5, 1], usdBuy: false, solBase: '', bscBase: '', usdBuys: [5, 10, 25, 50], usdBuys2: [100, 250, 500, 1000], buys2: [0.25, 2, 5, 10], sells2: [33, 55, 75, 90], bscSlip: 15, bscGwei: 0, maxBnb: 2, sellExact: true, exactTol: 2, exactTolBuy: 5, buys: [0.1, 0.5, 1, 3.5], sells: [25, 50, 75, 100], quick: 0.1, slip: 20, tip: 0.001, tipMig: 0, presets: null, preset: 0, hk: true, hkMod: 'none', hkBuy: ['q', 'w', 'e', 'r'], hkSell: ['a', 's', 'd', 'f'], pulse: true, maxSol: 5, rpc: '', jupKey: '',
-  cTexts: [], cAuto: false, cMin: 0.5, sound: true, vol: 0.7, ui: 0.85, pz: 1, autoFee: 'off', spamW: '', spamN: 5, spamFresh: true, feeTo: '' };
+const DEF = { soru: false, autoSpeed: false, feeMig: 0, presetMig: 0, presetMig2: 0, oneTx: true, autoSlip: true, mevGuard: true, bscBuys: [0.01, 0.05, 0.1, 0.25], bscBuys2: [0.02, 0.2, 0.5, 1], usdBuy: false, solBase: '', bscBase: '', usdBuys: [5, 10, 25, 50], usdBuys2: [100, 250, 500, 1000], buys2: [0.25, 2, 5, 10], sells2: [33, 55, 75, 90], bscSlip: 15, bscGwei: 0, maxBnb: 2, sellExact: true, exactTol: 2, exactTolBuy: 5, buys: [0.1, 0.5, 1, 3.5], sells: [25, 50, 75, 100], quick: 0.1, slip: 20, tip: 0.001, tipMig: 0, presets: null, preset: 0, hk: true, hkMod: 'none', hkBuy: ['q', 'w', 'e', 'r'], hkSell: ['a', 's', 'd', 'f'], pulse: true, maxSol: 5, rpc: '', jupKey: '', heliusKey: '',
+  cTexts: [], cAuto: false, cMin: 0.5, fvMode: 'dim', b0: true, siteMode: 'mark', sound: true, vol: 0.7, ui: 0.85, pz: 1, autoFee: 'off', spamW: '', spamN: 5, spamFresh: true, feeTo: '' };
 
 /* pump.fun Callout from the panel: the same requests pump.fun's own Callout button sends, with your pump.fun login in this Chrome
    (its cookies; this worker has host access to frontend-api-v3.pump.fun). Eligibility first: pump.fun needs a few seconds to see a new buy. */
@@ -102,15 +102,23 @@ async function pfCallout(mint, text, waitMs, update) {
   await chrome.storage.local.set({ pfCalled }); return { ok: true };
 }
 const CALLING = new Set();
+/* 3.44.0: {coin} in a callout text = the coin's ticker ($WIF, $狗哥), so one saved text fits every coin */
+async function coinFill(text, mint, c) {
+  if (!/\{(coin|ticker)\}/i.test(text || '')) return text;
+  const s = /^0x[0-9a-f]{40}$/i.test(mint) ? await BSC.meta(mint).then(x => x && x.sym).catch(() => '') : await SOLX.coinMeta(mint, rpcUrl(c)).then(x => x && x.symbol).catch(() => '');
+  const t = String(s || '').replace(/[\x00-\x1F$]/g, '').trim().slice(0, 16);
+  if (!t) throw new Error("could not read the coin's ticker for {coin}: write it in");
+  return text.replace(/\{(coin|ticker)\}/gi, '$' + t);
+}
 async function autoCallout(c, mint) {   /* after a buy through this panel: your texts, from cMin SOL bought in the last 10 min, once per coin per 6 h */
   if (!c.cAuto || CALLING.has(mint)) return;
   const { led = {}, pfCalled = {} } = await chrome.storage.local.get({ led: {}, pfCalled: {} });
   if (pfCalled[mint] && Date.now() - pfCalled[mint] < 6 * 3600000) return;
   const sum = (led[mint] || []).filter(e => e.side === 'buy' && !e.ext && Date.now() - e.t < 600000).reduce((a, e) => a + e.sol, 0);
   if (sum < (+c.cMin || 0)) return;
-  const L = c.cTexts, text = L.length ? L[Math.floor(Math.random() * L.length)] : '';
+  const L = c.cTexts; let text = L.length ? L[Math.floor(Math.random() * L.length)] : '';
   CALLING.add(mint);
-  try { await pfCallout(mint, text, 45000); for (const p of LIVE.ports) p.say({ callout: { ok: true, text: 'posted: ' + text } }); }
+  try { text = await coinFill(text, mint, c); await pfCallout(mint, text, 45000); for (const p of LIVE.ports) p.say({ callout: { ok: true, text: 'posted: ' + text } }); }
   catch (e) { for (const p of LIVE.ports) p.say({ callout: { ok: false, text: String(e.message || e) } }); }
   finally { CALLING.delete(mint); }
 }
@@ -169,6 +177,9 @@ const licWhy = s => s.st === 'ended' ? 'Your HAKI Strike ' + (s.paidBefore ? 'su
 /* 3.30.3: BNB gas per preset when Settings has no fixed price: P1 0.12 gwei = what most four.meme router trades pay, P2 0.3 = above 90 % of
    them, P3 1 = the top of the block (measured 1201: median 0.12, p90 0.3, max 1). ~250k gas used: P1 ~0.00003 BNB, P3 ~0.00025 BNB */
 const BSCG = [0.12, 0.3, 1];
+/* 3.39.0 Soru (owner 1206: "a super fast mode for Solana, like Soru on BNB"): on BNB Chain the gas price is never under P3's 1 gwei */
+const bscPg = c => c.soru ? Math.max(1, BSCG[c.preset || 0] || BSCG[0]) : BSCG[c.preset || 0] || BSCG[0];
+const bscGw = c => +c.bscGwei > 0 ? (c.soru ? Math.max(1, +c.bscGwei) : +c.bscGwei) : 0;
 async function licGate() { let s = await licState(); if (!s.ok) s = await licHello(true); if (!s.ok) throw new Error(licWhy(s)); }
 let PINGING = false;
 async function telePing(host, chain) {   /* at most every 6 h: counts you as active today */
@@ -183,7 +194,7 @@ function teleErr(kind, msg) {
   const m = scrubT(msg); if (!m || USERERR.test(m)) return;
   ERRS.push({ t: Date.now(), kind, msg: m }); if (ERRS.length > 20) ERRS.shift();
   const k = kind + '|' + m, x = EQ.get(k); if (x) x.n++; else if (EQ.size < 20) EQ.set(k, { kind, msg: m, n: 1 });
-  if (!eqT) eqT = setTimeout(async () => { eqT = 0; const list = [...EQ.values()]; EQ.clear(); if (list.length && await teleOn()) apiPost('/v1/err', { id: await iid(), ver: VERS, host: LHOST, list }); }, 60000);
+  if (!eqT) eqT = setTimeout(async () => { eqT = 0; const list = [...EQ.values()]; EQ.clear(); if (list.length && await teleOn()) apiPost('/v1/err', { id: await iid(), ver: VERS, host: LHOST, list }); }, 20000);   /* 3.43.7: 20 s (was 60: a worker asleep by then lost the queue) */
 }
 /* 3.23.0 (owner: "paper trading"): practice on live prices with play money. Nothing is signed or sent: a buy or sell is priced exactly
    like a real one (pump.fun's curve formula with its fee tiers, else a Jupiter quote; BSC: the same quote the real trade uses), the
@@ -237,6 +248,10 @@ async function cfg() {
   const c = Object.assign({}, DEF, await chrome.storage.local.get(DEF));
   c.cTexts = (Array.isArray(c.cTexts) ? c.cTexts : []).filter(t => t && t !== 'Looks good, aiming for 2x');   /* the old built-in sample text is not yours: dropped */
   SOLX.CONF.jupKey = String(c.jupKey || '').trim();
+  /* 3.41.0: Helius Sender needs a Helius key now: the one in Settings, else the one in your own Helius RPC address */
+  { const hk = String(c.heliusKey || '').trim(); SOLX.CONF.sndKey = /api-key=/.test(hk) ? (hk.match(/api-key=([A-Za-z0-9-]+)/) || [])[1] || '' : hk; }   /* a pasted Helius address works too */
+  SOLX.CONF.rpc = (c.rpc && /^https:\/\//.test(c.rpc)) ? c.rpc : '';
+  SOLX.CONF.soru = !!c.soru;
   SOLX.MEV.on = c.mevGuard !== false;   /* 3.29.18 */
   /* P1 / P2 / P3 like HAKI: slippage, priority fee, tip each; an older single setting becomes P1 */
   /* 3.20.5 (owner: "faster"): P1's old default tip 0.0003 SOL only reached Helius' SWQOS lane; from 0.001 it goes to Jito and SWQOS at once.
@@ -281,19 +296,26 @@ const feeOf = (c, side) => Object.assign(side === 'sell' ? { slip: c.sslip, prio
    eased down (x0.85 after 4 in a row); one that needs 3+ slots puts them back up (x1.4), a trade that does not land puts them back to
    your preset. Your preset is always the most; a tip from 0.001 SOL never goes under 0.001 (the Jito + SWQOS lanes). */
 const SLOT = { v: 0, t: 0 }, LAND = new Map(), SPD = { f: [1, 1, 1], g: [0, 0, 0], h: [] };
-chrome.storage.local.get({ spd: null }).then(o => { if (o.spd && Array.isArray(o.spd.f)) Object.assign(SPD, o.spd); }).catch(() => {});
+/* 3.41.0: everything measured before went without Helius Sender (its old addresses were closed): measured again from here */
+chrome.storage.local.get({ spd: null, spdV: 0 }).then(o => { if (o.spd && Array.isArray(o.spd.f)) Object.assign(SPD, o.spd);
+  if (o.spdV < 341) { SPD.h = []; SPD.f = [1, 1, 1]; SPD.g = [0, 0, 0]; chrome.storage.local.set({ spd: SPD, spdV: 341 }).catch(() => {}); } }).catch(() => {});
 let spdT = 0; const spdSave = () => { clearTimeout(spdT); spdT = setTimeout(() => chrome.storage.local.set({ spd: SPD }).catch(() => {}), 1500); };
 const slotNow = () => SLOT.v ? SLOT.v + Math.floor((Date.now() - SLOT.t) / 400) : 0;
-function landNote(sig, r, c) { if (!sig) return; LAND.set(sig, { t: Date.now(), slot: slotNow(), ms: +r.ms || 0, tip: +r.tip || 0, prio: +r.prio || 0, cap: +r.cap || 0, k: [0, 1, 2].includes(+c.preset) ? +c.preset : 0 }); if (LAND.size > 200) LAND.delete(LAND.keys().next().value); }
+function landNote(sig, r, c) { if (!sig) return; LAND.set(sig, { t: Date.now(), slot: slotNow(), ms: +r.ms || 0, tip: +r.tip || 0, prio: +r.prio || 0, cap: +r.cap || 0, so: !!r.so, pd: +r.pd >= 0 && +r.pd < 5000 ? +r.pd : null, k: [0, 1, 2].includes(+c.preset) ? +c.preset : 0 }); if (LAND.size > 200) LAND.delete(LAND.keys().next().value); }
 function landSeen(sig, slot, err) {
   const x = LAND.get(sig); if (!x) return; LAND.delete(sig);
   const land = Date.now() - x.t, slots = slot && x.slot ? Math.max(0, slot - x.slot) : Math.round(land / 400), k = x.k;
-  SPD.h.push({ t: Date.now(), ms: x.ms, land, slots, tip: x.tip, prio: x.prio, cap: x.cap, ok: !err }); if (SPD.h.length > 100) SPD.h.shift();
+  SPD.h.push({ t: Date.now(), ms: x.ms, land, slots, tip: x.tip, prio: x.prio, cap: x.cap, ok: !err, so: x.so, pd: x.pd }); if (SPD.h.length > 100) SPD.h.shift();
   if (!err) { if (slots <= 1) { if (++SPD.g[k] >= 4) { SPD.f[k] = Math.max(0.3, SPD.f[k] * 0.85); SPD.g[k] = 0; } } else if (slots >= 3) { SPD.f[k] = Math.min(1, SPD.f[k] * 1.4); SPD.g[k] = 0; } }
   spdSave();
 }
 setInterval(() => { for (const [s, x] of LAND) if (Date.now() - x.t > 60000) { LAND.delete(s); SPD.f[x.k] = 1; SPD.g[x.k] = 0; spdSave(); } }, 15000);   /* never landed: back to your preset */
+/* 3.39.0 Soru: every Solana trade pays at least P3's tip and priority fee, never eased down (self-tuning speed and smart fees only
+   raise it then: core.js smart()) and is sent the moment the key is pressed (content.js). 3.41.0: Helius closed the regional Sender
+   addresses Soru sent to; every trade now goes to Helius' one Sender address (Gatekeeper, with your Helius key) */
+const SORU = { tip: 0.001, prio: 0.002 };
 const feeT = (c, side, auto) => { const f = feeT0(c, side, auto);
+  if (c.soru) { f.soru = true; f.tip = Math.max(+f.tip || 0, SORU.tip); f.prio = Math.max(+f.prio || 0, SORU.prio); return f; }
   if (!auto && c.autoSpeed !== false) { const fac = SPD.f[[0, 1, 2].includes(+c.preset) ? +c.preset : 0] || 1;
     if (fac < 0.999) { const t0 = +f.tip || 0, p0 = +f.prio || 0; f.cap = t0 + p0;
       f.tip = Math.min(t0, t0 >= 0.001 ? Math.max(0.001, t0 * fac) : Math.max(0.0002, t0 * fac)); f.prio = Math.min(p0, Math.max(0.00002, p0 * fac)); } }
@@ -359,11 +381,44 @@ async function bseedsAll() {
   if (!Object.keys(bseeds).length) { const k = await bkeepLoad(); if (k && Object.keys(k).length && g === LOCKGEN) { await chrome.storage.session.set({ bseeds: k }); return k; } }
   return bseeds;
 }
-async function bscKey() {
-  const W = await bwalletsAll(), w = W[0]; if (!w) throw new Error('add your BSC wallet in HAKI Strike settings (toolbar icon)');
-  const K = await bseedsAll(); if (!K[w.addr]) throw new Error('unlock your wallets in HAKI Strike settings (toolbar icon)');
-  return { addr: w.addr, key: SOLX.unb64(K[w.addr]) };
+/* 3.43.0 (owner 1208 "несколько bnb кошельков как на солане"): up to 20 BSC wallets; the ticked ones ('bsel', like 'sel' on Solana) trade
+   together: each buys its share of the amount (3.43.2), each sells its own %. The main one = the first ticked (dust sell, bridge, the default of Show key). */
+const lowA = x => String(x || '').toLowerCase();
+async function bselected() {
+  const W = await bwalletsAll(), { bsel = null } = await chrome.storage.local.get({ bsel: null });
+  const S = W.filter(w => Array.isArray(bsel) && bsel.some(x => lowA(x) === lowA(w.addr))); return S.length ? S : W.slice(0, 1);
 }
+async function bscOne(addr) { const W = await bwalletsAll(); return (addr && W.find(w => lowA(w.addr) === lowA(addr))) || (await bselected())[0] || null; }
+async function bscKeys() {   /* the ticked wallets: the unlocked ones with their keys, and the locked ones */
+  const S = await bselected(); if (!S.length) throw new Error('add your BSC wallet in HAKI Strike settings (toolbar icon)');
+  const K = await bseedsAll(), on = S.filter(w => K[w.addr]);
+  if (!on.length) throw new Error('unlock your wallets in HAKI Strike settings (toolbar icon)');
+  return { list: on.map(w => ({ addr: w.addr, label: w.label || 'BSC wallet', key: SOLX.unb64(K[w.addr]) })), locked: S.filter(w => !K[w.addr]) };
+}
+async function bscKey() { return (await bscKeys()).list[0]; }
+async function bscKeyOf(addr) { const w = await bscOne(addr), K = await bseedsAll(); if (!w) throw new Error('add your BSC wallet first'); if (!K[w.addr]) throw new Error((w.label || 'the BSC wallet') + ' is locked: unlock it in HAKI Strike settings (toolbar icon)'); return { addr: w.addr, label: w.label, key: SOLX.unb64(K[w.addr]) }; }
+/* 3.43.2 (owner 1208: "если 2 кошелька выбрано и я покупаю на 1 bnb он должен покупать по 0.5 на каждый"): a buy's amount is SHARED by
+   the ticked wallets (sells: each its own %). Equal shares; a wallet short of its share puts in what it has (less the network fee of the
+   biggest route at your gas price) and the others make up the rest, so the total stays the amount clicked; not enough in all of them = no buy */
+const bscEq = (v, n, d) => n > 1 ? Math.floor(v / n * 10 ** d) / 10 ** d : v;
+async function bscNOn() { const S = await bselected(), K = await bseedsAll(); return S.filter(w => K[w.addr]).length; }
+async function bscShares(WS, total, base, c) {
+  const n = WS.length, d = base ? 6 : 8, eq = bscEq(total, n, d); if (n < 2) return { amt: [total] };
+  const M = WS.map(w => w.addr), none = () => M.map(() => null);
+  const raw = await (base ? BSC.balKnown(base, M, 8000) : BSC.bnbKnown(M, 8000)).catch(none);
+  const fee = base ? 0 : Math.max(0.0005, (bscGw(c) || 0.1) * 2.6e-3), MIN = base ? 0.5 : 0.001, fl = x => Math.floor(x * 10 ** d) / 10 ** d;
+  const bal = raw.map(v => v == null ? null : Number(v) / 1e18), cap = bal.map(v => v == null ? Infinity : v - fee);
+  if (cap.every(x => x >= eq)) return { amt: M.map(() => eq), bal };
+  const amt = M.map(() => 0); let left = total, act = M.map((_, i) => i).filter(i => cap[i] >= MIN);
+  while (act.length) { const sh = left / act.length, und = act.filter(i => cap[i] < sh);
+    if (!und.length) { act.forEach(i => { amt[i] = fl(sh); }); left = 0; break; }
+    und.forEach(i => { amt[i] = fl(cap[i]); left -= amt[i]; }); act = act.filter(i => !und.includes(i)); }
+  if (left > total * 0.002) throw new Error('not enough ' + (base ? '$' : 'BNB') + ' in the ticked wallets: ' + bal.reduce((s, v) => s + (v || 0), 0).toFixed(4) + ' together, this buy is ' + total + (base ? '' : ' BNB + the network fee'));
+  return { amt, bal };
+}
+async function bscReady() { const S = await bselected(), K = await bseedsAll(); return S.filter(w => K[w.addr]).slice(0, 5).map(w => w.addr); }   /* prepared trades: the first 5 ticked, unlocked */
+let BLQ = Promise.resolve();
+const bledDo = f => { const p = BLQ.then(f); BLQ = p.catch(() => {}); return p; };   /* 3.43.0: ledger writes one after another (several wallets' sales land together) */
 async function unlockedOf(pub) { const s = (await seedsAll())[pub]; return s ? { seed: SOLX.unb64(s), pub } : null; }
 async function unlocked() { const b = await box(); return b ? unlockedOf(b.pub) : null; }
 const legacyW = async () => ((await walletsAll())[0] || {}).pub;   /* trades booked before 3.4 have no wallet: they are Wallet 1's */
@@ -513,6 +568,34 @@ async function dataUri(u) {   /* the coin picture as data: (the card is exported
   } catch (_) { return ''; }
 }
 const COIN = new Map(), LINE = new Map();   /* mint -> {info + logo data URI, t}; line key -> {line, t} */
+/* 3.46.0 (list marks, "own website"): when a coin's website domain was registered, from its registry's public RDAP answer (the registry
+   found through IANA's list, kept 7 days; every answer kept). Only the domain name is sent; at most 3 asked at once */
+let RDB = null, RDN = 0; const DAQ = new Map(), RDW = [];
+async function rdapBase(tld) {
+  if (!RDB) { const { rdapB } = await chrome.storage.local.get({ rdapB: null });
+    if (rdapB && rdapB.m && Date.now() - rdapB.t < 7 * 86400e3) RDB = rdapB.m;
+    else { const j = await fetch('https://data.iana.org/rdap/dns.json', { signal: AbortSignal.timeout(8000) }).then(r => r.json()); const m = {};
+      for (const [tl, u] of j.services || []) for (const t of tl) if (/^https:\/\//.test(u[0] || '')) m[t] = u[0];
+      RDB = m; await chrome.storage.local.set({ rdapB: { t: Date.now(), m } }); } }
+  return RDB[tld] || null;
+}
+async function domAge(d) {
+  d = String(d || '').toLowerCase(); if (d.length > 80 || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) return { t: 0 };
+  const { doms = {} } = await chrome.storage.local.get({ doms: {} }), k = doms[d]; if (k && (k.t > 0 || Date.now() - k.at < 86400e3)) return { t: k.t };
+  if (DAQ.has(d)) return DAQ.get(d);
+  const p = (async () => {
+    while (RDN >= 3) await new Promise(z => RDW.push(z)); RDN++; let t = 0, ok = false;
+    try { const base = await rdapBase(d.split('.').pop());
+      if (!base) ok = true;
+      else { const r = await fetch(base.replace(/\/?$/, '/') + 'domain/' + d, { headers: { accept: 'application/rdap+json' }, signal: AbortSignal.timeout(8000) });
+        if (r.ok) { const j = await r.json(), e = (j.events || []).find(x => x.eventAction === 'registration'); t = e ? Date.parse(e.eventDate) || 0 : 0; ok = true; } else if (r.status === 404) ok = true; }
+    } catch (_) {} finally { RDN--; const w = RDW.shift(); if (w) w(); }
+    if (ok) await MUT(async () => { const { doms: D = {} } = await chrome.storage.local.get({ doms: {} }); D[d] = { t, at: Date.now() };
+      const ks = Object.keys(D); for (const x of ks.slice(0, Math.max(0, ks.length - 3000))) delete D[x]; await chrome.storage.local.set({ doms: D }); });
+    return { t, ok };
+  })();
+  DAQ.set(d, p); p.finally(() => DAQ.delete(d)); return p;
+}
 async function coinFull(mint) {   /* name / picture / pool, kept 30 min (the picture as data: for the exported card) */
   const h = COIN.get(mint); if (h && (h.p || Date.now() - h.t < 1800e3)) return h.p || h;
   const p = (async () => { const i = await coinInfo(mint); i.logo = i.image ? await dataUri(i.image) : ''; const r = Object.assign(i, { t: Date.now() }); COIN.set(mint, r); return r; })();
@@ -725,12 +808,12 @@ async function bscAutoTick() {
   if (BAUTO.busy) return; BAUTO.busy = true;
   try {
     const A = await autoCfg(); if (!A.safe && !A.tp.on && !A.sl.on && !A.tr.on) return;
-    const w = (await bwalletsAll())[0]; if (!w || !(await bseedsAll())[w.addr]) return;
+    const BS = await bselected(), BK0 = await bseedsAll(); if (!BS.some(w => BK0[w.addr])) return; const mes = BS.map(w => w.addr);   /* 3.43.0: the ticked wallets */
     const { bled = {}, bafired = {} } = await chrome.storage.local.get({ bled: {}, bafired: {} }); let ch = false;
     for (const [tok, L] of Object.entries(bled)) {
       const basis = (+L.in || 0) - (+L.out || 0);
       if ((BAUTO.quiet.get(tok) || 0) > Date.now()) continue;
-      const p = await BSC.position(tok, w.addr).catch(() => null);
+      const p = await BSC.positionMany(tok, mes).catch(() => null);
       if (!p || BigInt(p.raw || '0') <= 0n || !(p.value_bnb > 0)) { if (bafired[tok]) { delete bafired[tok]; ch = true; } BAUTO.quiet.set(tok, Date.now() + 60e3); continue; }
       if (!(basis > 0) && !A.tr.on) continue;
       const x = basis > 0 ? p.value_bnb / basis : (bafired[tok] && bafired[tok].peak) || 1;
@@ -752,11 +835,13 @@ async function bscAutoSell(tok, [kind, pct, label], x) {
   const r = await handle({ op: 'bscTrade', arg: { side: 'sell', token: tok, pct } }).catch(e => ({ err: String((e && e.message) || e) }));
   if (r.err) { const { bafired = {} } = await chrome.storage.local.get({ bafired: {} }); if (bafired[tok]) { bafired[tok][kind] = 0; bafired[tok].err = Date.now(); await chrome.storage.local.set({ bafired }); } say({ st: 'failed', why: r.err.slice(0, 160) }); return; }
   say({ st: 'sent', pct });
-  for (let i = 0; i < 60; i++) {
-    await new Promise(z => setTimeout(z, 500)); const s = await BSC.receipt(r.hash).catch(() => ({ st: 'pending' }));
-    if (s.st === 'confirmed') { const { bled = {} } = await chrome.storage.local.get({ bled: {} }); const L = Object.assign({ in: 0, out: 0, nb: 0, ns: 0 }, bled[tok]); const ob = Number(BigInt(r.out || 0)) / 1e18; if (+r.px > 0) { if (L.uin == null) { L.uin = L.in * r.px; L.uout = L.out * r.px; } L.uout += ob * r.px; } L.out += ob; L.ns++;   /* 3.34.0: the $ ledger too */ bled[tok] = L; await chrome.storage.local.set({ bled }); say({ st: 'landed', pct }); return; }
-    if (s.st === 'failed') { say({ st: 'failed', why: 'failed on chain' }); return; }
-  }
+  const T = r.list ? r.list.filter(x => x.hash) : [r], px = +r.px || 0;   /* 3.43.0: several wallets: each sale booked once its block is in */
+  const one = async x => { for (let i = 0; i < 60; i++) {
+    await new Promise(z => setTimeout(z, 500)); const s = await BSC.receipt(x.hash).catch(() => ({ st: 'pending' }));
+    if (s.st === 'confirmed') { await bledDo(async () => { const { bled = {} } = await chrome.storage.local.get({ bled: {} }); const L = Object.assign({ in: 0, out: 0, nb: 0, ns: 0 }, bled[tok]); const ob = Number(BigInt(x.out || 0)) / 1e18; if (px > 0) { if (L.uin == null) { L.uin = L.in * px; L.uout = L.out * px; } L.uout += ob * px; } L.out += ob; L.ns++;   /* 3.34.0: the $ ledger too */ bled[tok] = L; await chrome.storage.local.set({ bled }); }); return 'landed'; }
+    if (s.st === 'failed') return 'failed'; } return 'pending'; };
+  const R = await Promise.all(T.map(one));
+  if (R.includes('landed')) say({ st: 'landed', pct }); else if (R.includes('failed')) say({ st: 'failed', why: 'failed on chain' });
 }
 setInterval(bscAutoTick, 3000);
 try { chrome.alarms.create('auto', { periodInMinutes: 0.5 }); chrome.alarms.onAlarm.addListener(a => { if (a.name === 'auto') autoTick(); }); } catch (_) {}
@@ -805,7 +890,8 @@ try { chrome.alarms.create('lwClaim', { periodInMinutes: 30 }); chrome.alarms.on
 const OGR = new Map();   /* mint -> {t, p}: OG answers */
 async function handle(m) {
   const a = m.arg || {}, c = await cfg();
-  if (m.op === 'cfg') { const b = await box(), u = await unlocked(), S = await selected(); return { upd: UPD, bscBuys: c.bscBuys, bscBuys2: c.bscBuys2, usdBuy: !!c.usdBuy, solBase: ['USDC', 'USD1'].includes(c.solBase) ? c.solBase : '', bscBase: ['USDT', 'USDC', 'USD1'].includes(c.bscBase) ? c.bscBase : '', usdBuys: c.usdBuys, usdBuys2: c.usdBuys2, buys2: c.buys2, sells2: c.sells2, bscSlip: c.bscSlip, bscGwei: c.bscGwei, buys: c.buys, sells: c.sells, quick: c.quick, slip: c.slip, presets: c.presets, preset: c.preset, sellExact: c.sellExact !== false, exactTol: Math.max(0.5, +c.exactTol || 2), exactTolBuy: Math.max(0.5, +c.exactTolBuy || 5), hk: !!c.hk, snipe: typeof SNIPE !== 'undefined', autoSlip: false, hkMod: c.hkMod, hkBuy: c.hkBuy, hkSell: c.hkSell, pulse: c.pulse, sound: c.sound !== false, vol: +c.vol, ui: Math.min(1, Math.max(0.6, +c.ui || 1)), pz: Math.min(1.5, Math.max(0.75, +c.pz || 1)), ready: !!(b && u), wallet: b ? b.pub : '', nw: S.length, cTexts: c.cTexts, cAuto: !!c.cAuto, cMin: c.cMin }; }
+  if (m.op === 'tele') { const k = String(a.kind || ''); if (/^(sol|bsc)_(fail|slow)$/.test(k)) teleErr(k, String(a.msg || '').slice(0, 400)); return { ok: true }; }   /* 3.43.7: the panel's failed / slow trade lines */
+  if (m.op === 'cfg') { const b = await box(), u = await unlocked(), S = await selected(); return { upd: UPD, soru: !!c.soru, bscBuys: c.bscBuys, bscBuys2: c.bscBuys2, usdBuy: !!c.usdBuy, solBase: ['USDC', 'USD1'].includes(c.solBase) ? c.solBase : '', bscBase: ['USDT', 'USDC', 'USD1'].includes(c.bscBase) ? c.bscBase : '', usdBuys: c.usdBuys, usdBuys2: c.usdBuys2, buys2: c.buys2, sells2: c.sells2, bscSlip: c.bscSlip, bscGwei: c.bscGwei, buys: c.buys, sells: c.sells, quick: c.quick, slip: c.slip, presets: c.presets, preset: c.preset, sellExact: c.sellExact !== false, exactTol: Math.max(0.5, +c.exactTol || 2), exactTolBuy: Math.max(0.5, +c.exactTolBuy || 5), hk: !!c.hk, snipe: typeof SNIPE !== 'undefined', autoSlip: false, hkMod: c.hkMod, hkBuy: c.hkBuy, hkSell: c.hkSell, pulse: c.pulse, fvMode: c.fvMode, b0: c.b0 !== false, siteMode: c.siteMode, sound: c.sound !== false, vol: +c.vol, ui: Math.min(1, Math.max(0.6, +c.ui || 1)), pz: Math.min(1.5, Math.max(0.75, +c.pz || 1)), ready: !!(b && u), wallet: b ? b.pub : '', nw: S.length, cTexts: c.cTexts, cAuto: !!c.cAuto, cMin: c.cMin }; }
   if (m.op === 'wallets') {   /* the list with balances (panel menu, settings); 3.15.0 with a = the coin on the page: how much of it each wallet holds */
     const W = await walletsAll(), S = new Set((await selected()).map(w => w.pub)), K = await seedsAll(), url = rpcUrl(c);
     const mint = a && a.a && !/^0x/i.test(a.a) ? await SOLX.mintOf(a.a, url, !!a.isMint).catch(() => null) : null;
@@ -839,16 +925,16 @@ async function handle(m) {
   if (m.op === 'tokConsolidate' || m.op === 'tokSplit') {   /* 3.36.0 (owner 1205, like the reference): the coin on the page between your own unlocked, ticked wallets */
     const W = await walletsAll(), K = await seedsAll(), S = new Set((await selected()).map(w => w.pub)), url = rpcUrl(c);
     const mint = a.a && !/^0x/i.test(a.a) ? await SOLX.mintOf(a.a, url, !!a.isMint).catch(() => null) : null; if (!mint) throw new Error('open a Solana coin first');
-    const act = W.filter(w => S.has(w.pub) && K[w.pub]);
+    const act = W.filter(w => (m.op === 'tokConsolidate' || S.has(w.pub)) && K[w.pub]);   /* 3.43.5 (owner): Consolidate takes the coin from every unlocked wallet, ticked or not; Split stays on the ticked ones */
     const raws = await Promise.all(act.map(w => SOLX.tokBal(w.pub, mint, url).then(t => BigInt(t.raw || 0)).catch(() => 0n)));
     const mv = (f, t, raw, close) => SOLX.moveTok(SOLX.unb64(K[f.pub]), f.pub, t.pub, mint, raw, url, close)
       .then(sig => ({ label: f.label + ' → ' + t.label, sig }), e => ({ label: f.label + ' → ' + t.label, err: String((e && e.message) || e).slice(0, 80) }));
     const lab = (w, i) => Object.assign({}, w, { label: w.label || 'Wallet ' + (W.indexOf(w) + 1) });
     let list = [];
-    if (m.op === 'tokConsolidate') {   /* every other ticked wallet sends all of the coin to a.to; its emptied token account is closed (rent back) */
+    if (m.op === 'tokConsolidate') {   /* every other unlocked wallet that holds the coin sends all of it to a.to; its emptied token account is closed (rent back) */
       const t0 = W.find(w => w.pub === a.to && K[w.pub]); if (!t0) throw new Error('choose one of your unlocked wallets');
       const t = lab(t0), go = act.map((w, i) => [lab(w), raws[i]]).filter(([w, r]) => w.pub !== t.pub && r > 0n);
-      if (!go.length) throw new Error('no other ticked wallet holds this coin');
+      if (!go.length) throw new Error('no other wallet holds this coin');
       list = await Promise.all(go.map(([w, r]) => mv(w, t, r, true)));
     } else {   /* the coin of the ticked wallets shared evenly between them, each share +-20 % so the wallets do not look alike */
       if (act.length < 2) throw new Error('tick at least two unlocked wallets');
@@ -885,7 +971,7 @@ async function handle(m) {
     await chrome.storage.local.set(out); return { ok: true };
   }
   if (m.op === 'calloutCheck') { const mint = /^0x[0-9a-f]{40}$/i.test(a.a || '') ? a.a : await SOLX.mintOf(a.a, rpcUrl(c), !!a.isMint), v = await pfElig(mint); return { v, left: (PFL.get(mint) || {}).left || 0 }; }
-  if (m.op === 'callout') { const mint = /^0x[0-9a-f]{40}$/i.test(a.a || '') ? a.a : await SOLX.mintOf(a.a, rpcUrl(c), !!a.isMint);   /* 3.14.3: pump.fun takes BSC coins by their 0x address (x2 boost) */ return pfCallout(mint, a.text, 45000, !!a.update); }
+  if (m.op === 'callout') { const mint = /^0x[0-9a-f]{40}$/i.test(a.a || '') ? a.a : await SOLX.mintOf(a.a, rpcUrl(c), !!a.isMint);   /* 3.14.3: pump.fun takes BSC coins by their 0x address (x2 boost) */ const text = await coinFill(a.text, mint, c); return Object.assign({}, await pfCallout(mint, text, 45000, !!a.update), { text }); }   /* 3.44.0 {coin} */
   if (m.op === 'snipe') { if (typeof SNIPE === 'undefined') throw new Error('not in this build'); if (a.do === 'arm') await licGate(); return SNIPE.op(Object.assign({}, a, { set: undefined, reset: undefined }), c); }
   if (m.op === 'snipeCfg') { if (typeof SNIPE === 'undefined') throw new Error('not in this build'); return SNIPE.op(Object.assign({}, a, { do: 'cfg' }), c); }   /* settings window only (auto trading on / off) */
   if (m.op === 'lic') return a.check ? licHello(true, true) : a.force ? licHello(true) : licHello(false);
@@ -901,7 +987,11 @@ async function handle(m) {
     const k = [0, 1, 2].includes(+c.preset) ? +c.preset : 0, f0 = feeT0(c, 'buy'), f1 = feeT(c, 'buy');
     const saved = H.reduce((s, x) => s + (x.cap > 0 ? Math.max(0, x.cap - x.tip - x.prio) : 0), 0);
     return { n: H.length, clickMs: med(H.map(x => x.ms).filter(v => v > 0)), landMs: med(H.map(x => x.land)), next: H.length ? H.filter(x => x.slots <= 1).length / H.length : null,
-      slots: med(H.map(x => x.slots)), preset: k + 1, fac: SPD.f[k], tipNow: f1.tip, prioNow: f1.prio, tipCap: f0.tip, prioCap: f0.prio, saved, on: c.autoSpeed !== false };
+      snd: SOLX.sndSrc(rpcUrl(c)),   /* 3.41.0: 'key' / 'rpc' / '' = Helius Sender off */
+      slots: med(H.map(x => x.slots)), preset: k + 1, fac: SPD.f[k], tipNow: f1.tip, prioNow: f1.prio, tipCap: f0.tip, prioCap: f0.prio, saved, on: c.autoSpeed !== false,
+      /* 3.39.1 Soru vs without: the key press to landed (a trade without Soru waited for the key to be let go: your usual press is added) */
+      soru: (() => { const S1 = H.filter(x => x.so), S0 = H.filter(x => !x.so), tot = x => (+x.ms || 0) + x.land, press = med(S0.map(x => x.pd).filter(v => v > 0 && v < 3000));
+        return { n: S1.length, t: med(S1.map(tot)), n0: S0.length, t0: med(S0.map(tot)), press, np: S0.filter(x => x.pd > 0).length }; })() };
   }
   if (m.op === 'paperSet') { await paperDo(async P => { if (a.reset) { P.sol = PAPER0.sol; P.bnb = PAPER0.bnb; P.pos = {}; } if (a.on != null) P.on = !!a.on; }); return paperGet(); }
   if (m.op === 'paperTrade') {   /* {side, a, isMint, v: SOL / BNB to buy or % to sell} */
@@ -950,7 +1040,7 @@ async function handle(m) {
     const text = String(a.text || '').trim().slice(0, 2000); if (text.length < 3) throw new Error('write what happened');
     const W = await walletsAll(), BW = await bwalletsAll(), p = (c.presets || [])[c.preset || 0] || {};
     const ctx = { ver: VERS, os: osOf(), lang: (navigator.language || '').slice(0, 8), site: LHOST, wallets: W.length, bsc: BW.length > 0, preset: (c.preset || 0) + 1,
-      slip: p.slip, prio: p.prio, tip: p.tip, smartFees: c.autoFee, hotkeys: c.hk ? c.hkMod : 'off', ownRpc: !!c.rpc, jupKey: !!c.jupKey, pz: c.pz,
+      slip: p.slip, prio: p.prio, tip: p.tip, smartFees: c.autoFee, hotkeys: c.hk ? c.hkMod : 'off', ownRpc: !!c.rpc, jupKey: !!c.jupKey, hKey: !!c.heliusKey, pz: c.pz,
       recentErrors: ERRS.slice(-10).map(e => ({ ago: Math.round((Date.now() - e.t) / 1000) + 's', kind: e.kind, msg: e.msg })) };
     const r = await apiPost('/v1/report', { id: await iid(), ver: VERS, host: 'popup', chain: BW.length && !W.length ? 'bsc' : 'sol', text, ctx });
     if (!r) throw new Error('could not reach the HAKI server: check the internet and try again');
@@ -991,28 +1081,31 @@ async function handle(m) {
   }
   if (m.op === 'lock') { LOCKGEN++; await keepClear(); await chrome.storage.local.remove('bkeep'); await chrome.storage.session.remove(['seed', 'seeds', 'bseeds']); return { ok: true }; }
   /* ---- BSC (3.14.0) ---- */
-  if (m.op === 'bscImport') {   /* popup only: one BSC wallet, sealed with the password of the Solana wallets (or a new one when there are none) */
+  if (m.op === 'bscImport') {   /* popup only: a BSC wallet (3.43.0: up to 20), sealed with the password of the other wallets (or a new one when there are none) */
     const hex = String(a.secret || '').trim().replace(/^0x/i, ''); if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('a BSC private key is 64 hex characters (0x...)');
     if (!a.pass || String(a.pass).length < 8) throw new Error('password: at least 8 characters');
     const W = await walletsAll(), BW = await bwalletsAll();
     if (W.length) { try { await SOLX.unseal(W[0].box, a.pass); } catch (_) { throw new Error('type the password you use for your other wallets'); } }
     else if (BW.length) { try { await SOLX.unseal(BW[0].box, a.pass, bscChk(BW[0].box)); } catch (_) { throw new Error('type the password of your BSC wallet'); } }
     const key = EVM.hexToBytes(hex), addr = EVM.addressOf(key);
-    if (BW.length && BW[0].addr.toLowerCase() !== addr.toLowerCase()) throw new Error('remove your BSC wallet first (one BSC wallet for now)');   /* 3.21.5: never replaced silently */
-    const label = String(a.label || '').trim().slice(0, 24) || 'BSC wallet';
-    await chrome.storage.local.set({ bwallets: [{ addr, label, box: await SOLX.seal(key, addr, a.pass) }] });
-    const BK = { [addr]: SOLX.b64(key) }; await chrome.storage.session.set({ bseeds: BK }); if (await keepOn()) await bkeepSave(BK);
-    return { ok: true, addr };
+    if (BW.some(w => lowA(w.addr) === lowA(addr))) throw new Error('this wallet is already added');   /* 3.21.5: never replaced silently */
+    if (BW.length >= 20) throw new Error('20 BSC wallets at most');
+    const label = String(a.label || '').trim().slice(0, 24) || (BW.length ? 'BSC wallet ' + (BW.length + 1) : 'BSC wallet');
+    BW.push({ addr, label, box: await SOLX.seal(key, addr, a.pass) });
+    const set = { bwallets: BW }; if (BW.length === 1) set.bsel = [addr];
+    await chrome.storage.local.set(set);
+    const BK = Object.assign({}, await bseedsAll(), { [addr]: SOLX.b64(key) }); await chrome.storage.session.set({ bseeds: BK }); if (await keepOn()) await bkeepSave(BK);
+    return { ok: true, addr, label, n: BW.length };
   }
   if (m.op === 'bscExport') {   /* 3.29.32 (owner 1126: to add this wallet on pump.fun): popup only, your password every time; the key goes to the popup and nowhere else */
-    const w = (await bwalletsAll())[0]; if (!w) throw new Error('no BSC wallet here');
+    const w = await bscOne(a.addr); if (!w) throw new Error('no BSC wallet here');   /* 3.43.0: a.addr = which one */
     let key; try { key = await SOLX.unseal(w.box, String(a.pass || ''), bscChk(w.box)); } catch (_) { throw new Error('wrong password'); }
     return { addr: w.addr, key: EVM.bytesToHex(key) };
   }
   if (m.op === 'bscDustList') {   /* 3.29.34 Sell dust: the BNB wallet's coins. 3.29.36 (owner 1126: "no API keys, one button like on SOL"): from
        your own pump.fun portfolio (its user-portfolio list, read with your pump.fun login the way callouts are; BNB Chain = chainId 56); the
        Moralis key is only a fallback */
-    const w = (await bwalletsAll())[0]; if (!w) throw new Error('add your BSC wallet first');
+    const w = (await bselected())[0]; if (!w) throw new Error('add your BSC wallet first');   /* 3.43.0: the main (first ticked) wallet */
     const sol = ((await walletsAll())[0] || {}).pub, list = [], seen = new Set(); let pfErr = '';
     if (sol) { try { for (let p = 1; p <= 12; p++) {
       const r = await fetch(PF + '/user-portfolio/' + sol + '?filter=open&page=' + p + '&pageSize=100&sortBy=POSITION_SIZE', { credentials: 'include' }); if (!r.ok) { pfErr = 'pump.fun answered ' + r.status; break; }
@@ -1029,46 +1122,133 @@ async function handle(m) {
     const { addr, key } = await bscKey();
     return BSC.dustSell(a.token, addr, key, Math.round((+c.bscSlip || 15) * 100), +a.maxBnb > 0 ? +a.maxBnb : 0);
   }
-  if (m.op === 'bscForget') { await chrome.storage.local.set({ bwallets: [] }); await chrome.storage.local.remove('bkeep'); await chrome.storage.session.remove('bseeds'); return { ok: true }; }
-  if (m.op === 'bscWallet') {   /* address, label, unlocked, BNB */
-    const w = (await bwalletsAll())[0]; if (!w) return { none: true };
-    const K = await bseedsAll(), sb = BSC.BST[String(a.base || '').toLowerCase()] ? String(a.base).toLowerCase() : null;
-    const [bnb, stb] = await Promise.all([BSC.bnb(w.addr).then(v => Number(v) / 1e18).catch(() => null), sb ? BSC.balanceOf(sb, w.addr).then(v => Number(v) / 1e18).catch(() => null) : null]);   /* 3.34.0: the USDT / USD1 you trade with */
-    return { addr: w.addr, label: w.label, open: !!K[w.addr], bnb, stb };
+  if (m.op === 'bscForget') {   /* 3.43.0: one wallet (a.addr) or all of them; the coins stay on the wallets */
+    if (!a.addr) { await chrome.storage.local.set({ bwallets: [], bsel: [] }); await chrome.storage.local.remove('bkeep'); await chrome.storage.session.remove('bseeds'); return { ok: true }; }
+    const W = await bwalletsAll(), left = W.filter(w => lowA(w.addr) !== lowA(a.addr)); if (left.length === W.length) throw new Error('no such wallet');
+    const { bsel = [] } = await chrome.storage.local.get({ bsel: [] }), K = await bseedsAll(), BK = {}; for (const w of left) if (K[w.addr]) BK[w.addr] = K[w.addr];
+    await chrome.storage.local.set({ bwallets: left, bsel: (Array.isArray(bsel) ? bsel : []).filter(x => lowA(x) !== lowA(a.addr)) }); await chrome.storage.session.set({ bseeds: BK });
+    if (!left.length) await chrome.storage.local.remove('bkeep'); else if ((await chrome.storage.local.get({ bkeep: null })).bkeep) await bkeepSave(BK);
+    for (const p of LIVE.ports) p.say({ bscW: 1 }); return { ok: true, n: left.length };
+  }
+  if (m.op === 'bscSel') {   /* 3.43.0: the BSC wallets that trade (the panel's wallet menu), as selWallets on Solana */
+    const W = await bwalletsAll(), want = (Array.isArray(a.addrs) ? a.addrs : []).map(lowA), S = W.filter(w => want.includes(lowA(w.addr))).map(w => w.addr);
+    if (!S.length) throw new Error('keep at least one wallet on');
+    await chrome.storage.local.set({ bsel: S }); return { ok: true, n: S.length };
+  }
+  if (m.op === 'bscConsolidate' || m.op === 'bscSplit') {   /* 3.43.0: BNB between your own BSC wallets only (as Consolidate / Split on Solana) */
+    const W = await bwalletsAll(), K = await bseedsAll(), lab = w => w.label || 'BSC wallet', gp = await BSC.gasNow(), FEE = 21000n * gp;
+    const send1 = (f, t, o) => BSC.xfer(Object.assign({ to: t.addr }, o), SOLX.unb64(K[f.addr]), f.addr).then(x => ({ label: m.op === 'bscSplit' ? lab(t) : lab(f), sig: x.st === 'confirmed' ? x.hash : undefined, err: x.st === 'confirmed' ? undefined : x.st === 'failed' ? 'failed on chain' : 'sent, not in a block after 25 s', sol: x.st === 'confirmed' ? Number(BigInt(x.wei || 0)) / 1e18 : 0 }),
+      e => ({ label: m.op === 'bscSplit' ? lab(t) : lab(f), err: String((e && e.message) || e).slice(0, 80) }));
+    let list;
+    if (m.op === 'bscConsolidate') {   /* every other unlocked wallet sends all its BNB (less the fee) to a.to */
+      const t = W.find(w => lowA(w.addr) === lowA(a.to) && K[w.addr]); if (!t) throw new Error('choose one of your unlocked wallets');
+      const src = W.filter(w => w !== t && K[w.addr]), bal = await BSC.bnbMany(src.map(w => w.addr)), go = src.filter((w, i) => bal[i] != null && bal[i] > FEE + 10n ** 13n);
+      if (!go.length) throw new Error('no other unlocked wallet holds BNB');
+      list = await Promise.all(go.map(w => send1(w, t, { all: true })));
+    } else {   /* a.from shares its BNB evenly with the wallets in a.to (it keeps one share) */
+      const f = W.find(w => lowA(w.addr) === lowA(a.from)), to = (Array.isArray(a.to) ? a.to : []).map(x => W.find(w => lowA(w.addr) === lowA(x))).filter(w => w && w !== f && K[w.addr]);
+      if (!f || !to.length) throw new Error('pick a wallet and tick the wallets to split into');
+      if (!K[f.addr]) throw new Error(lab(f) + ' is locked');
+      const have = await BSC.bnb(f.addr), share = (have - FEE * BigInt(to.length)) / BigInt(to.length + 1);
+      if (!(share >= 10n ** 14n)) throw new Error(lab(f) + ' has ' + (Number(have) / 1e18).toFixed(4) + ' BNB: too little to split ' + (to.length + 1) + ' ways');
+      list = []; for (const t of to) list.push(await send1(f, t, { wei: share.toString() }));
+    }
+    return { ok: true, list, sol: list.filter(x => x.sig).reduce((x, y) => x + y.sol, 0) };
+  }
+  if (m.op === 'bscTokConsolidate' || m.op === 'bscTokSplit') {   /* 3.43.0: the coin on the page between your own unlocked, ticked BSC wallets */
+    const tok = lowA(a.token); if (!/^0x[0-9a-f]{40}$/.test(tok)) throw new Error('open a BNB coin first');
+    const W = await bwalletsAll(), K = await bseedsAll(), S = new Set((await bselected()).map(w => w.addr)), lab = w => w.label || 'BSC wallet';
+    const act = W.filter(w => (m.op === 'bscTokConsolidate' || S.has(w.addr)) && K[w.addr]), raws = (await BSC.balMany(   /* 3.43.5: Consolidate from every unlocked wallet */tok, act.map(w => w.addr))).map(v => v == null ? 0n : v);
+    const mv = (f, t, raw) => BSC.xfer({ token: tok, to: t.addr, raw: raw.toString() }, SOLX.unb64(K[f.addr]), f.addr)
+      .then(x => ({ label: lab(f) + ' → ' + lab(t), sig: x.st === 'confirmed' ? x.hash : undefined, err: x.st === 'confirmed' ? undefined : x.st === 'failed' ? 'failed on chain' : 'sent, not in a block after 25 s' }), e => ({ label: lab(f) + ' → ' + lab(t), err: String((e && e.message) || e).slice(0, 120) }));
+    let list = [];
+    if (m.op === 'bscTokConsolidate') {   /* every other unlocked wallet that holds the coin sends all of it to a.to */
+      const t = W.find(w => lowA(w.addr) === lowA(a.to) && K[w.addr]); if (!t) throw new Error('choose one of your unlocked wallets');
+      const go = act.map((w, i) => [w, raws[i]]).filter(([w, r]) => w !== t && r > 0n);
+      if (!go.length) throw new Error('no other wallet holds this coin');
+      list = await Promise.all(go.map(([w, r]) => mv(w, t, r)));
+    } else {   /* the coin of the ticked wallets shared evenly between them, each share +-20 % so the wallets do not look alike */
+      if (act.length < 2) throw new Error('tick at least two unlocked wallets');
+      const T = raws.reduce((x, r) => x + r, 0n); if (T <= 0n) throw new Error('the ticked wallets hold none of this coin');
+      const wt = act.map(() => BigInt(800 + Math.floor(Math.random() * 401))), ws = wt.reduce((x, v) => x + v, 0n);
+      const tgt = wt.map(v => T * v / ws); tgt[0] += T - tgt.reduce((x, v) => x + v, 0n);
+      const give = act.map((w, i) => [w, raws[i] - tgt[i]]).filter(x => x[1] > 0n), take = act.map((w, i) => [w, tgt[i] - raws[i]]).filter(x => x[1] > 0n);
+      const min = T / 1000n, pairs = [];
+      for (const g of give) for (const k of take) { if (g[1] <= 0n) break; const n = g[1] < k[1] ? g[1] : k[1]; if (n <= 0n) continue; g[1] -= n; k[1] -= n; if (n > min) pairs.push([g[0], k[0], n]); }
+      if (!pairs.length) throw new Error('already split');
+      list = await Promise.all(pairs.map(([f, t, n]) => mv(f, t, n)));
+    }
+    return { ok: true, list };
+  }
+  if (m.op === 'bscWallet') {   /* 3.43.0: every BSC wallet {addr, label, sel, open, bnb, stb, tok}; addr / label of the main one; the ticked
+       ones' BNB (and USDT / USD1) added up; a.token: how much of that coin each holds */
+    const W = await bwalletsAll(); if (!W.length) return { none: true };
+    const S = await bselected(), sel = new Set(S.map(w => w.addr)), K = await bseedsAll(), M = W.map(w => w.addr);
+    const sb = BSC.BST[lowA(a.base)] ? lowA(a.base) : null, tk = /^0x[0-9a-fA-F]{40}$/.test(String(a.token || '')) ? lowA(a.token) : null;
+    const [bn, st, tb, mt] = await Promise.all([BSC.bnbMany(M), sb ? BSC.balMany(sb, M) : null, tk ? BSC.balMany(tk, M) : null, tk ? BSC.meta(tk).catch(() => ({ dec: 18, sym: '' })) : null]);
+    const f = (v, d) => v == null ? null : Number(v) / 10 ** d;
+    const sum = A => { const L = W.map((w, i) => sel.has(w.addr) ? A[i] : undefined).filter(v => v !== undefined); return L.some(v => v != null) ? L.reduce((x, v) => x + (v == null ? 0 : f(v, 18)), 0) : null; };
+    const list = W.map((w, i) => ({ addr: w.addr, label: w.label || 'BSC wallet', sel: sel.has(w.addr), open: !!K[w.addr], bnb: f(bn[i], 18), stb: st ? f(st[i], 18) : null, tok: tb ? f(tb[i], mt.dec) : null }));
+    return { addr: S[0].addr, label: S[0].label || 'BSC wallet', open: S.some(w => K[w.addr]), n: S.length, locked: S.filter(w => !K[w.addr]).length, bnb: sum(bn), stb: st ? sum(st) : null, sym: mt ? mt.sym : '', list };
   }
   if (m.op === 'usdRate') return { usd: a.bsc ? await BSC.bnbUsd().catch(() => null) : await SOLX.solUsd().catch(() => null) };   /* 3.30.0 buying in dollars: $ per BNB / SOL (each kept 60 s) */
   if (m.op === 'coinPic') { const x = String(a.a || ''); if (!/^0x[0-9a-fA-F]{40}$/.test(x) && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(x)) return { none: true };   /* 3.37.0 */
     const r = await coinPic(/^0x/.test(x) ? x.toLowerCase() : x, rpcUrl(c)); return r.png ? { png: r.png } : { none: true }; }
   if (m.op === 'bscPos') {   /* the coin on the page: venue, tokens held, value, market cap, BNB */
-    const w = (await bwalletsAll())[0], me = w ? w.addr : '0x0000000000000000000000000000000000000001';
+    const S = await bselected(), w = S[0], mes = S.map(x => x.addr), me = w ? w.addr : '0x0000000000000000000000000000000000000001';   /* 3.43.0: every ticked wallet, added up */
     const sb = w && BSC.BST[String(a.base || '').toLowerCase()] ? String(a.base).toLowerCase() : null;
-    const [p, bnb, stb] = await Promise.all([BSC.position(a.token, me), w ? BSC.bnb(me).then(v => Number(v) / 1e18).catch(() => null) : null, sb ? BSC.balanceOf(sb, me).then(v => Number(v) / 1e18).catch(() => null) : null]);
+    const sumE = A => A && A.some(v => v != null) ? A.reduce((x, v) => x + (v == null ? 0 : Number(v) / 1e18), 0) : null;
+    const [p, bnb, stb] = await Promise.all([w ? BSC.positionMany(a.token, mes) : BSC.position(a.token, me), w ? BSC.bnbMany(mes).then(sumE) : null, sb ? BSC.balMany(sb, mes).then(sumE) : null]);
     const tk = String(p.token || a.token).toLowerCase(); pxSample(tk, +p.price);   /* 3.24.0 */
-    if (w && !sb && +p.raw >= 0) { const bk = [...(Array.isArray(c.bscBuys) ? c.bscBuys : []), ...(Array.isArray(c.bscBuys2) ? c.bscBuys2 : [])].map(Number).filter(v => v > 0); BSC.pswWatch(tk, bk.length ? bk : [0.05], p.raw || '0', me).catch(() => {}); }   /* 3.37.1: does ParaSwap give more here? */
+    if (w && !sb && +p.raw >= 0) { const bk = [...(Array.isArray(c.bscBuys) ? c.bscBuys : []), ...(Array.isArray(c.bscBuys2) ? c.bscBuys2 : [])].map(Number).filter(v => v > 0); BSC.pswWatch(tk, bk.length ? bk : [0.05], (p.raws ? p.raws[0] : p.raw) || '0', me).catch(() => {}); }   /* 3.37.1: does ParaSwap give more here? */
     const aslip = false ? { b: autoSlip(tk, 'buy', +c.bscSlip || 15), s: autoSlip(tk, 'sell', +c.bscSlip || 15) } : null;
-    return Object.assign(p, { bnb, stb, wallet: !!w, aslip });
+    return Object.assign(p, { bnb, stb, wallet: !!w, aslip, n: S.length });
   }
   if (m.op === 'bscTrade') {   /* {side, token, bnb | pct} with the BSC settings (slippage, gas) */
     if (a.side !== 'sell') await licGate();
-    const { addr, key } = await bscKey();
+    bwsHold(a.token);   /* 3.42.1: the coin's logs on, to see this trade land at once */
+    const KS = await bscKeys(), WS = KS.list;   /* 3.43.0: every ticked, unlocked BSC wallet; 3.43.2: the buy amount shared, each sells its own % */
     const maxB = Math.min(100, Math.max(0.001, +c.maxBnb || 2));   /* 3.21.5 security: a cap per BNB buy, as Max per trade on Solana */
     if (a.side === 'buy' && !(+a.bnb > 0 && +a.bnb <= maxB)) throw new Error('above your BNB cap per trade (' + maxB + ' BNB, Settings → Buy and sell)');
     const s0 = +c.bscSlip || 15, as = false ? autoSlip(String(a.token).toLowerCase(), a.side, s0) : null;   /* 3.24.0 anti-sandwich */
     /* 3.34.0: paid in / paid out in USDT or USD1 (a.base); the same cap per buy, in $ at the BNB price */
     if (a.base) { const px = await BSC.bnbUsd().catch(() => null);
       if (a.side === 'buy' && !(+a.usd > 0 && px > 0 && +a.usd <= maxB * px)) throw new Error(px > 0 ? 'above your BNB cap per trade (' + maxB + ' BNB = $' + Math.floor(maxB * px) + ', Settings → Buy and sell)' : 'no BNB price right now: press once more');
-      return BSC.tradeS({ side: a.side, token: a.token, usd: a.usd, pct: a.pct, base: a.base, slip: as != null ? as : s0, gwei: +c.bscGwei || 0, pg: BSCG[c.preset || 0] || BSCG[0], live: a.live !== false }, key, addr); }
-    const r = await BSC.trade({ side: a.side, token: a.token, bnb: a.bnb, pct: a.pct, slip: as != null ? as : s0, gwei: +c.bscGwei || 0, pg: BSCG[c.preset || 0] || BSCG[0], live: a.live !== false }, key, addr);
-    if (r && as != null) r.aslip = as;
-    r.px = await BSC.bnbUsd().catch(() => null);   /* 3.34.0: the trade's $ for the dollar ledger */
-    return r;
+    }
+    const one = (w, x) => a.base ? BSC.tradeS({ side: a.side, token: a.token, usd: x != null ? x : a.usd, pct: a.pct, base: a.base, slip: as != null ? as : s0, gwei: bscGw(c), pg: bscPg(c), live: a.live !== false }, w.key, w.addr)
+      : BSC.trade({ side: a.side, token: a.token, bnb: x != null ? x : a.bnb, pct: a.pct, slip: as != null ? as : s0, gwei: bscGw(c), pg: bscPg(c), live: a.live !== false }, w.key, w.addr);
+    const tag = (r, w, x) => { if (r && r.hash) bwsMine(r.hash); return r ? Object.assign(r, { addr: w.addr, label: w.label }, x != null ? { amt: x } : {}) : r; };
+    const skp = KS.locked.map(w => ({ addr: w.addr, label: w.label || 'BSC wallet', skip: true, err: 'locked' }));
+    if (WS.length === 1) {   /* one wallet: as before */
+      const r = tag(await one(WS[0]), WS[0]); if (r && skp.length) r.skp = skp.map(x => x.label);
+      if (a.base) return r;
+      if (r && as != null) r.aslip = as;
+      r.px = await BSC.bnbUsd().catch(() => null);   /* 3.34.0: the trade's $ for the dollar ledger */
+      return r;
+    }
+    const SH = a.side === 'buy' ? await bscShares(WS, a.base ? +a.usd : +a.bnb, a.base ? lowA(a.base) : null, c) : null, AM = SH && SH.amt;
+    const L = await Promise.all(WS.map((w, i) => AM && !(AM[i] > 0) ? { addr: w.addr, label: w.label, err: 'not enough ' + (a.base ? '$' : 'BNB') + (SH.bal[i] != null ? ': ' + SH.bal[i].toFixed(4) : '') + ', left out' }
+      : one(w, AM ? AM[i] : null).then(r => tag(r, w, AM ? AM[i] : null), e => ({ addr: w.addr, label: w.label, err: String((e && e.message) || e).slice(0, 200) }))));
+    if (!L.some(x => x.hash || x.sent === false)) throw new Error(L.every(x => /hold none|none held/.test(x.err || '')) ? 'none of the ticked wallets holds this coin' : L.map(x => x.label + ': ' + x.err).join(' · '));
+    return { multi: true, px: await BSC.bnbUsd().catch(() => null), list: [...L, ...skp] };
   }
   if (m.op === 'bscStatus') return BSC.receipt(a.hash);
-  if (m.op === 'bscGot') { const w = (await bwalletsAll())[0]; if (!w) return { none: true }; return (await BSC.stMoved(a.hash, w.addr, a.base)) || { err: 'no receipt' }; }   /* 3.34.0: USDT / USD1 a trade really moved */
-  if (m.op === 'bscMoved') { const w = (await bwalletsAll())[0]; if (!w) return { none: true }; return (await BSC.bnbMoved(a.hash, w.addr)) || { err: 'no receipt' }; }   /* 3.31.3 */
-  if (m.op === 'bscPrepAll') { const w = (await bwalletsAll())[0]; if (!w) return { none: true }; return BSC.prepAll({ token: a.token, buys: a.buys, sells: a.sells, gwei: +c.bscGwei || 0, pg: BSCG[c.preset || 0] || BSCG[0] }, w.addr); }   /* 3.31.1: hotkeys */
-  if (m.op === 'bscPrep') { const w = (await bwalletsAll())[0]; if (!w) return { none: true }; return BSC.prep({ side: a.side, token: a.token, bnb: a.bnb, pct: a.pct, gwei: +c.bscGwei || 0, pg: BSCG[c.preset || 0] || BSCG[0] }, w.addr); }   /* 3.30.1: made ready on hover */
-  if (m.op === 'bscSync') { const w = (await bwalletsAll())[0]; if (!w) return { none: true }; return BSC.buysOf(a.token, w.addr); }   /* 3.29.31 */
+  if (m.op === 'bscGot') { const w = await bscOne(a.addr); if (!w) return { none: true }; return (await BSC.stMoved(a.hash, w.addr, a.base)) || { err: 'no receipt' }; }   /* 3.34.0: USDT / USD1 a trade really moved */
+  if (m.op === 'bscMoved') { const w = await bscOne(a.addr); if (!w) return { none: true }; return (await BSC.bnbMoved(a.hash, w.addr)) || { err: 'no receipt' }; }   /* 3.31.3 */
+  if (m.op === 'bscPrepAll') { const ms = await bscReady(); if (!ms.length) return { none: true }; const n = await bscNOn();   /* 3.43.2: buys made ready at each wallet's share */
+    return BSC.prepAll({ token: a.token, buys: (a.buys || []).map(v => bscEq(+v, n, 8)), sells: a.sells, gwei: bscGw(c), pg: bscPg(c) }, ms); }   /* 3.31.1: hotkeys */
+  if (m.op === 'bscPrep') { const ms = await bscReady(); if (!ms.length) return { none: true }; const n = a.side === 'buy' ? await bscNOn() : 1;
+    return BSC.prep({ side: a.side, token: a.token, bnb: a.bnb != null ? bscEq(+a.bnb, n, 8) : a.bnb, pct: a.pct, gwei: bscGw(c), pg: bscPg(c) }, ms); }   /* 3.30.1: made ready on hover */
+  if (m.op === 'bscOut') {   /* 3.43.10: this coin's trades made from the ticked wallets outside the panel (bsc.js outsideOf) */
+    const S = await bselected(); if (!S.length) return { none: true };
+    const head = parseInt(await BSC.rpc('eth_blockNumber', [], ['https://bsc-rpc.publicnode.com']), 16), to = head - 70;   /* ~30 s back: the panel's own trades are booked by then */
+    const from = +a.from > 0 ? Math.max(+a.from + 1, to - 36000) : to - 36000; if (from > to) return { to: +a.from, items: [] };   /* first look: ~4.5 h back */
+    return BSC.outsideOf(a.token, S.map(w => w.addr), from, to, Array.isArray(a.skip) ? a.skip : [], (await bwalletsAll()).map(w => w.addr), !!a.mine);
+  }
+  if (m.op === 'bscSync') {   /* 3.43.0: the ticked wallets' earlier buys added up (any of them sold = not filled in) */
+    const S = await bselected(); if (!S.length) return { none: true }; const R = await Promise.all(S.map(w => BSC.buysOf(a.token, w.addr)));
+    if (R.some(x => x.sells)) return { sells: R.reduce((x, y) => x + (y.sells || 0), 0), nb: 0, in: 0 };
+    return { in: R.reduce((x, y) => x + (+y.in || 0), 0), nb: R.reduce((x, y) => x + (+y.nb || 0), 0), sells: 0 }; }   /* 3.29.31 */
   if (m.op === 'bscBought') {   /* 3.14.3: auto callout after a BSC buy (your texts, once per coin per 6 h) */
     if (!c.cAuto || CALLING.has(a.token)) return { ok: true };
     const { pfCalled = {} } = await chrome.storage.local.get({ pfCalled: {} }); if (pfCalled[a.token] && Date.now() - pfCalled[a.token] < 6 * 3600000) return { ok: true };
@@ -1167,7 +1347,7 @@ async function handle(m) {
     return Object.assign({ ok: true }, e);
   }
   if (m.op === 'bridgeBnbQuote' || m.op === 'bridgeBnb') {   /* 3.29.39 Bridge back: BNB from your BSC wallet -> SOL on Solana (Relay, bsc.js) */
-    const w = (await bwalletsAll())[0]; if (!w) throw new Error('add your BSC wallet first: Wallets, BSC');
+    const w = (await bselected())[0]; if (!w) throw new Error('add your BSC wallet first: Wallets, BSC');   /* 3.43.0: the main (first ticked) wallet */
     const to = String(a.to || '').trim(); if (!SOLX.isAddr(to)) throw new Error('type a Solana address');
     const have = await BSC.bnb(w.addr), KEEP = 50000000000000n, bal = (Number(have) / 1e18).toFixed(5);   /* 0.00005 BNB stays: the fee of this and the next transactions */
     let wei = 0n;
@@ -1179,7 +1359,7 @@ async function handle(m) {
     const q = await BSC.bridgeQuote(w.addr, to, wei);
     if (m.op === 'bridgeBnbQuote') return { bnb: q.bnb, sol: q.sol, usd: q.usd, impact: q.impact, secs: q.secs, fee: q.fee };
     if (q.impact < -5) throw new Error('Relay would keep ' + (-q.impact).toFixed(1) + ' % of it (fees on a small amount): not sent');
-    const { addr, key } = await bscKey(); if (addr.toLowerCase() !== w.addr.toLowerCase()) throw new Error('the BSC wallet changed: try again');
+    const { addr, key } = await bscKeyOf(w.addr);
     const s = await BSC.bridgeSend(q, key, addr);
     const e = { t: Date.now(), id: q.id, dir: 'b2s', sig: s.hash, bnb: q.bnb, sol: q.sol, to: q.to, from: w.label || 'BSC wallet', st: s.st === 'failed' ? 'failure' : 'sent', out: null };
     await bridgeSet(e);
@@ -1205,8 +1385,38 @@ async function handle(m) {
     const { led = {} } = await chrome.storage.local.get({ led: {} }), d0 = new Date(); d0.setHours(0, 0, 0, 0);
     const day = d0.getTime(), wk = Date.now() - 7 * 86400e3; let today = 0, week = 0, all = 0, n = 0;
     let vT = 0, vW = 0, vA = 0;   /* 3.12.10: the volume itself (owner: 'to see how much volume I make') */
-    for (const L of Object.values(led)) for (const e of L) { if (e.ext || !(e.sol > 0)) continue; const f = e.sol * 0.01; all += f; vA += e.sol; n++; if (e.t >= wk) { week += f; vW += e.sol; } if (e.t >= day) { today += f; vT += e.sol; } }
-    return { today, week, all, n, vol: { today: vT, week: vW, all: vA }, usd: await SOLX.solUsd().catch(() => null) };
+    /* 3.45.0: what the panel's trades paid (network base fee, priority fee, bribe) and what the site took on trades made with its own buttons */
+    const z = () => ({ base: 0, prio: 0, tip: 0, n: 0, plat: 0, pn: 0 }), F = { today: z(), week: z(), all: z() }; let pS = 0, pV = 0, pN = 0;
+    for (const L of Object.values(led)) for (const e of L) {
+      const ps = [F.all].concat(e.t >= wk ? [F.week] : [], e.t >= day ? [F.today] : []);
+      if (e.ext) { if (+e.plat > 0) { for (const q of ps) { q.plat += +e.plat; q.pn++; } if (+e.sol > 0) { pS += +e.plat; pV += +e.sol; pN++; } } continue; }
+      if (!(e.sol > 0)) continue; const f = e.sol * 0.01; all += f; vA += e.sol; n++; if (e.t >= wk) { week += f; vW += e.sol; } if (e.t >= day) { today += f; vT += e.sol; }
+      if (e.fee != null) for (const q of ps) { q.base += +e.base || 0; q.prio += Math.max(0, (+e.fee || 0) - (+e.base || 0)); q.tip += +e.tip || 0; q.n++; } }
+    return { today, week, all, n, vol: { today: vT, week: vW, all: vA }, fees: F, siteRate: pN >= 3 && pV > 0 ? pS / pV : null, siteN: pN, usd: await SOLX.solUsd().catch(() => null) };
+  }
+  if (m.op === 'domAge') return domAge(a.d);   /* 3.46.0 */
+  if (m.op === 'pageEdit') {   /* 3.47.0: the page editor on the open Axiom / GMGN / Terminal tab */
+    const w = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null), [t] = w ? await chrome.tabs.query({ active: true, windowId: w.id }) : [];
+    if (!t || !/^https:\/\/([a-z0-9-]+\.)*(axiom\.trade|gmgn\.ai|padre\.gg)\//.test(t.url || '')) throw new Error('Open Axiom, GMGN or Terminal in Chrome first');
+    const r = await chrome.tabs.sendMessage(t.id, { pageEdit: true }, { frameId: 0 }).catch(() => null); if (!r || !r.ok) throw new Error('Reload that page once, then try again');
+    await chrome.windows.update(w.id, { focused: true }).catch(() => {}); await chrome.tabs.update(t.id, { active: true }).catch(() => {}); return { ok: true, key: r.key };
+  }
+  /* 3.45.0: the BNB panel's trades, one line each (the BNB ledger keeps totals only): the popup's list of recent trades */
+  if (m.op === 'btlAdd') { const e = { t: Date.now(), a: String(a.a || '').toLowerCase(), side: a.side === 'sell' ? 'sell' : 'buy', amt: +a.amt || 0, unit: a.unit === '$' ? '$' : 'BNB', gas: +a.gas || 0, hash: String(a.hash || '') };
+    if (!/^0x[0-9a-f]{40}$/.test(e.a)) return { ok: false };
+    await MUT(async () => { const { btl = [] } = await chrome.storage.local.get({ btl: [] }); if (!btl.some(x => x.hash && x.hash === e.hash)) btl.push(e); if (btl.length > 200) btl.splice(0, btl.length - 200); await chrome.storage.local.set({ btl }); });
+    return { ok: true }; }
+  /* 3.45.0: the last trades of both chains with what each paid; the coin's ticker looked up once and kept */
+  if (m.op === 'trades') {
+    const { led = {}, btl = [], ticks = {} } = await chrome.storage.local.get({ led: {}, btl: [], ticks: {} }), R = [];
+    for (const [mint, L] of Object.entries(led)) for (const e of L || []) if (e && e.t && (e.side === 'buy' || e.side === 'sell'))
+      R.push({ ch: 'sol', mint, t: e.t, side: e.side, amt: +e.sol || 0, unit: 'SOL', gas: +e.gas || 0, split: e.fee != null, base: +e.base || 0, prio: Math.max(0, (+e.fee || 0) - (+e.base || 0)), tip: +e.tip || 0, plat: +e.plat || 0, ext: !!e.ext, sig: e.sig });
+    for (const e of btl) R.push({ ch: 'bnb', mint: e.a, t: e.t, side: e.side, amt: e.amt, unit: e.unit, gas: e.gas, sig: e.hash });
+    R.sort((x, y) => y.t - x.t); const top = R.slice(0, Math.min(60, +a.n || 30)), need = [...new Set(top.filter(x => !ticks[x.mint]).map(x => x.mint))].slice(0, 10);
+    if (need.length) { const got = await Promise.all(need.map(k => Promise.race([(/^0x/.test(k) ? BSC.meta(k).then(x => x && x.sym) : SOLX.coinMeta(k, rpcUrl(c)).then(x => x && x.symbol)).catch(() => null), new Promise(z => setTimeout(() => z(null), 2500))])));
+      let ch = false; need.forEach((k, i) => { if (got[i] == null) return; ticks[k] = String(got[i] || '').trim().slice(0, 16) || '-'; ch = true; });   /* none = '-' (not asked again); a timeout is asked next time */
+      if (ch) { const ks = Object.keys(ticks); for (const k of ks.slice(0, Math.max(0, ks.length - 800))) delete ticks[k]; await chrome.storage.local.set({ ticks }); } }
+    return { rows: top.map(x => Object.assign(x, { sym: ticks[x.mint] && ticks[x.mint] !== '-' ? ticks[x.mint] : '' })), usd: await SOLX.solUsd().catch(() => null) };
   }
   if (m.op === 'pnlP') { const r = await pnlPeriods(); return { today: r.today.pnl, week: r.week.pnl, all: r.all.pnl, n: r.all.sells, usd: await SOLX.solUsd().catch(() => null) }; }
   if (m.op === 'sharePeriod') { const d = await periodCard(a.k); await chrome.storage.session.set({ share: d }); if (!(await shareOnPage())) await openShare(d); return { ok: true }; }
@@ -1223,10 +1433,11 @@ async function handle(m) {
     return { ok: true, wallet: b.pub, n: pubs.length, locked: pubs.some(p => !K[p]), sol: lams.reduce((s, v) => s + v, 0) / 1e9, stb, tip: c.tip, send: true };
   }
   if (m.op === 'prep') {   /* the mouse is on a buy button: route + transaction built now (for each trading wallet), the click only signs and sends */
-    const K = await seedsAll();
+    const K = await seedsAll(), nOn = pubs.filter(p => K[p]).length;   /* 3.43.3: a buy is made ready at each wallet's share */
+    const sh = (v, d) => v == null || a.side === 'sell' || nOn < 2 ? v : Math.floor(+v / nOn * 10 ** d) / 10 ** d;
     const rs = await Promise.all(pubs.filter(p => K[p]).map(pub => {
       const x = BALS.get(pub); if (!x || Date.now() - x.t > 30000) SOLX.balance(pub, rpcUrl(c)).then(v => BALS.set(pub, { v, t: Date.now() })).catch(() => {});
-      return SOLX.prep(Object.assign({ a: a.a, side: a.side, sol: a.sol, usd: a.usd, base: a.base, pct: a.pct, isMint: !!a.isMint }, feeT(c, a.side)), pub, rpcUrl(c)).catch(() => null);
+      return SOLX.prep(Object.assign({ a: a.a, side: a.side, sol: sh(a.sol, 9), usd: sh(a.usd, 6), base: a.base, pct: a.pct, isMint: !!a.isMint }, feeT(c, a.side)), pub, rpcUrl(c)).catch(() => null);
     })); return { ok: true, native: rs.some(r => r && r.native) };   /* 3.24.0: native = built locally at the click (~1 ms), nothing to keep ready */
   }
   if (m.op === 'sharePrep') {   /* the mouse is on the share icon: name, picture and price line fetched now, the click shows them at once */
@@ -1257,12 +1468,14 @@ async function handle(m) {
     const x = RB.get(a.sig);
     if (r.st === 'pending') { if (x && Date.now() - x.t < 25000 && Date.now() - x.last > (Date.now() - x.t < 3000 ? 400 : 1500)) { x.last = Date.now(); SOLX.sendFast(x.tx64, rpcUrl(c), x.sender, true).catch(() => {}); } return r; }
     if (r.st === 'failed') {
-      r.why = SOLX.whyFailed(r.err); teleErr('tx_fail', r.why);
+      r.why = SOLX.whyFailed(r.err);
+      if (x && /^failed on chain/.test(r.why) && (x.retried || !x.o) && await SOLX.failKind(a.sig, rpcUrl(c)).catch(() => null) === 'nosol') r.why = 'a wallet of this trade has no SOL for it: fund it or turn it off';   /* 3.42.2 */
+      teleErr('tx_fail', r.why);
       /* one automatic second try: price moved past the slippage -> again with 1.5x the slippage (max 50 %); the curve migrated on the
          way -> again through its pool. Only after the chain says the first one FAILED, so it can never fill twice. */
       if (x && x.o && !x.retried) {
         x.retried = true;
-        const kind0 = await SOLX.failKind(a.sig, rpcUrl(c)).catch(() => null), kind = x.o.exact && kind0 === 'slip' ? null : kind0, slip = kind === 'slip' ? (x.o.auto ? Math.max(x.o.slip, x.o.slipCap) : Math.max(x.o.slip, Math.min(50, Math.round(x.o.slip * 1.5)))) : x.o.slip;   /* 3.21.5: at most 50 %; 3.24.0: a missed anti-sandwich slippage is retried at your preset */
+        const kind0 = await SOLX.failKind(a.sig, rpcUrl(c)).catch(() => null), kind = kind0 === 'nosol' || (x.o.exact && kind0 === 'slip') ? null : kind0, slip = kind === 'slip' ? (x.o.auto ? Math.max(x.o.slip, x.o.slipCap) : Math.max(x.o.slip, Math.min(50, Math.round(x.o.slip * 1.5)))) : x.o.slip;   /* 3.21.5: at most 50 %; 3.24.0: a missed anti-sandwich slippage is retried at your preset */
         if (kind && !(kind === 'slip' && x.o.slip >= 100)) {
           if (kind === 'budget') x.o = Object.assign({}, x.o, { safe: true });
           const u = await unlockedOf(x.w || b.pub);
@@ -1277,7 +1490,8 @@ async function handle(m) {
               return { st: 'retry', sig: r2.sig, why: kind === 'slip' ? 'price moved past your ' + x.o.slip + '% slippage' : kind === 'budget' ? 'it needed more compute' : 'the coin migrated on the way', slip, ms: r2.ms };
             } catch (e) { r.why += '; second try not sent: ' + String(e.message || e).slice(0, 120); }
           }
-        } else if (kind0 === 'slip' && x.o.exact) r.why = 'the price moved more than ' + x.o.slip + '% before it landed: not ' + (x.o.side === 'buy' ? 'bought' : 'sold') + ' (Exact is on, click again at the new price)';
+        } else if (kind0 === 'nosol') r.why = 'the wallet has not enough SOL for this trade (rent, fees)';   /* 3.42.2 */
+        else if (kind0 === 'slip' && x.o.exact) r.why = 'the price moved more than ' + x.o.slip + '% before it landed: not ' + (x.o.side === 'buy' ? 'bought' : 'sold') + ' (Exact is on, click again at the new price)';
         else if (kind === 'slip') r.why = 'price moved past your ' + x.o.slip + '% slippage (already 100 %)';
       }
     }
@@ -1292,13 +1506,13 @@ async function handle(m) {
   if (m.op === 'fill') {   /* what a landed trade really got: SOL and tokens from the chain (the PnL ledger) */
     await book(c, b.pub, a.sig).catch(() => {});
     const { led = {} } = await chrome.storage.local.get({ led: {} });
-    for (const L of Object.values(led)) { const e = L.find(y => y.sig === a.sig); if (e) return { ok: true, sol: e.sol, tok: e.tok }; }
+    for (const L of Object.values(led)) { const e = L.find(y => y.sig === a.sig); if (e) return { ok: true, sol: e.sol, tok: e.tok, gas: e.gas, fee: e.fee, base: e.base, tip: e.tip }; }   /* 3.45.0: the fees of the trade too */
     return { ok: false };
   }
   if (m.op === 'resetPnl') { await MUT(async () => { const { led = {} } = await chrome.storage.local.get({ led: {} }); delete led[a.mint]; await chrome.storage.local.set({ led }); }); return { ok: true }; }
-  if (m.op === 'trade') {   /* every trading wallet at once: each buys the amount / sells its own %; one wallet failing does not stop the others */
+  if (m.op === 'trade') {   /* every trading wallet at once: the buy amount shared (3.43.3) / each sells its own %; one wallet failing does not stop the others */
     if (a.side !== 'sell') await licGate();   /* 3.28.0: buying needs the subscription (or the free week); selling never does */
-    const K = await seedsAll(), ready = SW.filter(w => K[w.pub]);
+    const K = await seedsAll(); let ready = SW.filter(w => K[w.pub]);
     if (!ready.length) throw new Error('Locked: click the HAKI icon in Chrome’s toolbar, type your password once and keep “Stay unlocked” on');
     const ck = String(a.key || ''); if (ck.length < 8) throw new Error('missing click key');
     for (const [k, v] of done) if (Date.now() - v.t > 120000) done.delete(k);
@@ -1308,47 +1522,78 @@ async function handle(m) {
     busy.add(lk);
     try {
       const fz = feeT(c, a.side, /^auto-/.test(ck)), t0 = Date.now(); if (fz.exact && +a.mc > 0) fz.mcClick = +a.mc;
+      /* 3.42.2 (owner 1207: buys "failed on volatility"): a buy from several wallets is ONE transaction, and a wallet on the list with no SOL
+         (9Rf3A.., 0 SOL) could not pay its token account's rent, so the whole transaction failed on chain, the funded wallet's buy too.
+         A wallet without the buy amount + 0.003 SOL (rent, fees) now sits the buy out and the panel says so; balances come from the live
+         cache (no round trip), only an unknown one is read; all short = a clear error, nothing sent */
+      /* 3.43.3 (owner 1208, after BNB: "да сделай на солане тоже"): a buy's amount is SHARED by the trading wallets (1 SOL on 2 = 0.5 each).
+         Equal shares; a wallet short of its share (+ 0.003 SOL rent and fees + the tip) puts in what it has and the others make up the rest;
+         a wallet under 0.001 SOL sits it out (named, 3.42.2); not enough in all of them = a clear error, nothing sent. Sells: each its own % */
+      const skp = [], SHR = new Map();
+      if (a.side === 'buy' && ready.length >= 2) {
+        const tot = a.base ? +a.usd : +a.sol, d = a.base ? 6 : 9, fl = x => Math.floor(x * 10 ** d) / 10 ** d, eq = fl(tot / ready.length), u0 = rpcUrl(c);
+        let bal, cap;
+        if (!a.base) {
+          const raw = await Promise.all(ready.map(w => { const x = BALS.get(w.pub); return x && Date.now() - x.t < 60000 ? x.v : SOLX.balance(w.pub, u0).then(v => { BALS.set(w.pub, { v, t: Date.now() }); return v; }, () => null); }));
+          const res = 0.003 + Math.max(0, +fz.tip || 0); bal = raw.map(v => v == null ? null : +v / 1e9); cap = bal.map(v => v == null ? Infinity : v - res);
+        } else {
+          const dec = (SOLX.SUSD[a.base] || {}).dec || 6; bal = ready.map(w => { const h = SBALS.get(w.pub + '|' + a.base); return h && Date.now() - h.t < 60000 ? Number(h.v) / 10 ** dec : null; }); cap = bal.map(v => v == null ? Infinity : v);
+        }
+        const MIN = a.base ? 0.5 : 0.001, amt = ready.map(() => 0);
+        if (cap.every(x => x >= eq)) amt.fill(eq);
+        else { let left = tot, act = ready.map((_, i) => i).filter(i => cap[i] >= MIN);
+          while (act.length) { const sh = left / act.length, und = act.filter(i => cap[i] < sh);
+            if (!und.length) { act.forEach(i => { amt[i] = fl(sh); }); left = 0; break; }
+            und.forEach(i => { amt[i] = fl(cap[i]); left -= amt[i]; }); act = act.filter(i => !und.includes(i)); }
+          if (left > tot * 0.002) throw new Error('not enough ' + (a.base ? '$' : 'SOL') + ' in the trading wallets: ' + bal.reduce((s, v) => s + (v || 0), 0).toFixed(4) + ' together, this buy is ' + tot + (a.base ? '' : ' SOL + fees')); }
+        const out = ready.filter((w, i) => !(amt[i] > 0)), U = x => bal[ready.indexOf(x)];
+        for (const w of out) skp.push({ w: w.pub, label: w.label, skip: true, err: 'no ' + (a.base ? '$' : 'SOL') + ' (' + (U(w) != null ? U(w).toFixed(4) : '?') + '), skipped' });
+        ready.forEach((w, i) => { if (amt[i] > 0) SHR.set(w.pub, amt[i]); }); if (out.length) ready = ready.filter(w => !out.includes(w));
+      }
+      const solW = w => !a.base && SHR.has(w.pub) ? SHR.get(w.pub) : a.sol, usdW = w => a.base && SHR.has(w.pub) ? SHR.get(w.pub) : a.usd;
       if (false && !/^auto-/.test(ck)) { const s0 = fz.slip, as = autoSlip(AMAP.get(a.a) || a.a, a.side, s0); if (as != null && as < s0) { fz.slip = as; fz.slipCap = s0; fz.auto = true; } }   /* 3.24.0 */   /* the coin's MC (in SOL) the panel showed at the click */   /* auto sell (take profit / stop): the preset slippage, it must fill */
       const one = async w => {
         const u = { seed: SOLX.unb64(K[w.pub]), pub: w.pub }, hb = BALS.get(w.pub), have = hb && Date.now() - hb.t < 60000 ? hb.v : null;
         const sk = a.base ? w.pub + '|' + a.base : null, hs = sk ? SBALS.get(sk) : null, haveB = hs && Date.now() - hs.t < 60000 ? hs.v.toString() : null;   /* 3.33.0 */
         try {
-          const r = await SOLX.trade(Object.assign({ side: a.side, a: a.a, sol: a.sol, usd: a.usd, base: a.base, pct: a.pct, maxSol: c.maxSol, isMint: !!a.isMint, have, haveB }, fz), u.seed, u.pub, rpcUrl(c));
+          const r = await SOLX.trade(Object.assign({ side: a.side, a: a.a, sol: solW(w), usd: usdW(w), base: a.base, pct: a.pct, maxSol: c.maxSol, isMint: !!a.isMint, have, haveB }, fz), u.seed, u.pub, rpcUrl(c));
           /* 3.11.11 (owner: "118 ms, precious milliseconds"): the trade is on the wire when SOLX.trade returns; the nodes' answers (~100 ms
              round trip) come later. Every lane refusing it = the trade failed, the panel hears it from the watch at once */
           if (r.sending) { const sp = r.sending, sg = r.sig; delete r.sending; sp.then(() => {}, e => { SIGS.set(sg, { err: { send: String((e && e.message) || e).slice(0, 140) } }); RB.delete(sg); }); }
           if (r.tx64) { if (r.sent) RB.set(r.sig, { tx64: r.tx64, t: Date.now(), last: Date.now(), sender: r.tip >= 0.000005 ? Math.round(r.tip * 1e9) : 0, mint: r.mint, w: u.pub,
-            o: Object.assign({ side: a.side, a: a.a, sol: a.sol, usd: a.usd, base: a.base, pct: a.pct, isMint: !!a.isMint, maxSol: c.maxSol }, fz) }); delete r.tx64; }
-          if (r.side === 'buy' && hb) hb.v -= Math.round(((r.base ? 0 : +a.sol) + r.tip) * 1e9);   /* until the next read */
-          if (sk && r.sent) { if (r.side === 'buy' && hs) { hs.v -= BigInt(Math.round(+a.usd * 10 ** SOLX.SUSD[a.base].dec)); if (hs.v < 0n) hs.v = 0n; } else SBALS.delete(sk); }   /* a sell's dollars: read again */
-          if (r.sent) { flyAdd(r, u.pub, r.base ? solEq(r.usd) : a.sol); sigWatch(c, r.sig).catch(() => {}); pend(r.sig, r.mint, r.side, Math.round(r.tip * 1e9), u.pub, undefined, r.base).catch(() => {}); landNote(r.sig, Object.assign({ cap: fz.cap }, r), c); }   /* the ledger note is not on the click's path */
+            o: Object.assign({ side: a.side, a: a.a, sol: solW(w), usd: usdW(w), base: a.base, pct: a.pct, isMint: !!a.isMint, maxSol: c.maxSol }, fz) }); delete r.tx64; }
+          if (r.side === 'buy' && hb) hb.v -= Math.round(((r.base ? 0 : +solW(w)) + r.tip) * 1e9);   /* until the next read */
+          if (r.topup) { if (hb) hb.v += Math.round(r.topup.sol * 1e9); if (hs) { hs.v -= BigInt(Math.round(r.topup.usd * 10 ** SOLX.SUSD[a.base].dec)); if (hs.v < 0n) hs.v = 0n; } }   /* 3.40.1 */
+          if (sk && r.sent) { if (r.side === 'buy' && hs) { hs.v -= BigInt(Math.round(+usdW(w) * 10 ** SOLX.SUSD[a.base].dec)); if (hs.v < 0n) hs.v = 0n; } else SBALS.delete(sk); }   /* a sell's dollars: read again */
+          if (r.sent) { flyAdd(r, u.pub, r.base ? solEq(r.usd) : solW(w)); sigWatch(c, r.sig).catch(() => {}); pend(r.sig, r.mint, r.side, Math.round(r.tip * 1e9), u.pub, undefined, r.base).catch(() => {}); landNote(r.sig, Object.assign({ cap: fz.cap, so: !!fz.soru, pd: a.pd }, r), c); }   /* the ledger note is not on the click's path */
           if (r.sent && r.sig1) await pend(r.sig1, r.mint, r.side, Math.round((r.tip1 || 0) * 1e9), u.pub, r.sig, r.base);   /* 3.8.6 two steps: both count for PnL (SOL in one, tokens in the other) */
-          return Object.assign(r, { w: w.pub, label: w.label });
+          return Object.assign(r, { w: w.pub, label: w.label }, SHR.has(w.pub) ? { amt: SHR.get(w.pub) } : {});
         } catch (e) { return { w: w.pub, label: w.label, err: String((e && e.message) || e).slice(0, 160) }; }
       };
       if (ready.length >= 2 && c.oneTx !== false && !/^auto-/.test(ck) && !a.base) {   /* 3.33.0: dollar trades go wallet by wallet (Jupiter) */   /* 3.26.0: one transaction for all the wallets (pump.fun curve) */
         const url = rpcUrl(c), mint = await SOLX.mintOf(a.a, url, !!a.isMint).catch(() => null);
         const sts = mint ? await Promise.all(ready.map(w => SOLX.pumpState(mint, w.pub, url, 2500).catch(() => null))) : [];
         const fine = mint && sts.length === ready.length && sts.every(s => s && s.native) && (a.side !== 'buy' || (+a.sol > 0 && +a.sol <= (+c.maxSol || 5)));
-        const L = fine ? ready.map((w, i) => ({ seed: SOLX.unb64(K[w.pub]), pub: w.pub, st: sts[i] })).filter(x => a.side === 'buy' || x.st.raw > 0n) : [];
+        const L = fine ? ready.map((w, i) => ({ seed: SOLX.unb64(K[w.pub]), pub: w.pub, st: sts[i], sol: SHR.has(w.pub) ? SHR.get(w.pub) : undefined })).filter(x => a.side === 'buy' || x.st.raw > 0n) : [];   /* 3.43.3: each its share */
         if (L.length >= 2) {
           const M = await SOLX.multiTrade(Object.assign({ side: a.side, a: a.a, sol: a.sol, pct: a.pct, maxSol: c.maxSol, isMint: !!a.isMint }, fz), L, url), list = [], lab = p => (ready.find(x => x.pub === p) || {}).label || 'Wallet';
           for (const g of M.groups) {
             if (g.sending) { const sp = g.sending, sg = g.sig; delete g.sending; sp.then(() => {}, e => { SIGS.set(sg, { err: { send: String((e && e.message) || e).slice(0, 140) } }); RB.delete(sg); }); }
-            if (g.sent) { RB.set(g.sig, { tx64: g.tx64, t: Date.now(), last: Date.now(), sender: g.tip >= 0.000005 ? Math.round(g.tip * 1e9) : 0, mint, w: g.payer, retried: true }); sigWatch(c, g.sig).catch(() => {}); landNote(g.sig, { ms: M.ms, tip: g.tip, prio: g.prio, cap: fz.cap }, c);
+            if (g.sent) { RB.set(g.sig, { tx64: g.tx64, t: Date.now(), last: Date.now(), sender: g.tip >= 0.000005 ? Math.round(g.tip * 1e9) : 0, mint, w: g.payer, retried: true }); sigWatch(c, g.sig).catch(() => {}); landNote(g.sig, { ms: M.ms, tip: g.tip, prio: g.prio, cap: fz.cap, so: !!fz.soru, pd: a.pd }, c);
               for (const p of g.pubs) pend(g.sig, mint, a.side, p === g.payer ? Math.round(g.tip * 1e9) : 0, p).catch(() => {}); }
-            for (const p of g.pubs) list.push({ ok: true, side: a.side, mint, sig: g.sig, tip: p === g.payer ? g.tip : 0, prio: g.prio, sent: g.sent, sim_err: g.sim_err, w: p, label: lab(p), native: true, route: ['pump.fun'], batch: g.pubs.length });
+            for (const p of g.pubs) list.push(Object.assign({ ok: true, side: a.side, mint, sig: g.sig, tip: p === g.payer ? g.tip : 0, prio: g.prio, sent: g.sent, sim_err: g.sim_err, w: p, label: lab(p), native: true, route: ['pump.fun'], batch: g.pubs.length }, SHR.has(p) ? { amt: SHR.get(p) } : {}));
           }
           for (const e of M.errs) list.push({ w: e.pub, label: lab(e.pub), err: e.err });
+          list.push(...skp);
           const ok2 = list.filter(x => !x.err); if (!ok2.length) throw new Error(list.map(x => x.label + ': ' + x.err).join(' · '));
-          const r = Object.assign({}, ok2[0], { list, ms: Date.now() - t0, locked: SW.length - ready.length, txs: M.groups.length });
+          const r = Object.assign({}, ok2[0], { list, ms: Date.now() - t0, locked: SW.length - ready.length - skp.length, txs: M.groups.length });
           done.set(ck, { t: Date.now(), r }); return r;
         }
       }
-      const list = await Promise.all(ready.map(one)), ok = list.filter(x => !x.err);
+      const list = await Promise.all(ready.map(one)), ok = list.filter(x => !x.err); list.push(...skp);
       if (!ok.length && ready.length === 1 && SW.length === 1) throw new Error(list[0].err);   /* one wallet: as before */
       if (!ok.length) throw new Error(list.map(x => x.label + ': ' + x.err).join(' · '));
-      const r = Object.assign({}, ok[0], { list, ms: Date.now() - t0, locked: SW.length - ready.length });
+      const r = Object.assign({}, ok[0], { list, ms: Date.now() - t0, locked: SW.length - ready.length - skp.length });
       done.set(ck, { t: Date.now(), r }); return r;
     }
     finally { busy.delete(lk); }
@@ -1374,7 +1619,12 @@ setInterval(() => { if (LIVE.ports.size) { SOLX.warmSender(); SOLX.feeRefresh(nu
 const MEV_DAY = 86400000, MEV_HOLD = 6 * 3600000;
 const mevHits = e => (Array.isArray(e && e.hits) ? e.hits : e && e.t ? [e.t] : []).filter(t => Date.now() - t < MEV_DAY);
 const mevOn = e => { const h = mevHits(e); return h.length >= 2 && Date.now() - Math.max(...h) < MEV_HOLD; };
-async function mevApply() { const { mevBad = {} } = await chrome.storage.local.get({ mevBad: {} }); SOLX.mevSet(Object.keys(mevBad).filter(l => mevOn(mevBad[l]))); }
+/* 3.43.4 (owner 1208: "на солане на волатильных монетах транзакции проходят медленно ... у Axiom и GMGN всегда проходят"): a validator
+   caught twice in 24 h still held every trade in its slots for 6 h (up to 4 s each, resends skipped), against what Settings promise ("a
+   sandwich is shown to you, it never holds your next trades"). On a busy coin a bot buying before you and selling after reads as a
+   sandwich, so exactly on volatile coins big honest validators (4 % of the slots = ~7 % of the time held) got on the list. Now only the
+   known sandwich validator (core.js seed, 0.1 % of the slots) is waited out; a caught one is recorded and shown, as Settings say */
+async function mevApply() { SOLX.mevSet([]); }
 mevApply().catch(() => {}); setInterval(() => { mevApply().catch(() => {}); }, 600000);
 /* 3.29.19: the checks run one at a time (each reads ~14 transactions from the history), the newest 12 kept: a run of fast sells can not
    fill the node gate's history lane that the ledger booking also uses */
@@ -1391,8 +1641,8 @@ async function mevCheck(c, sig, mint, side) {
     for (const k of Object.keys(mevBad).sort((x, y) => (mevBad[y].t || 0) - (mevBad[x].t || 0)).slice(50)) delete mevBad[k];
     await chrome.storage.local.set({ mevBad }); on = mevOn(mevBad[r.leader]); });
   await mevApply().catch(() => {});
-  const msg = 'Sandwiched: validator ' + r.leader.slice(0, 6) + '… put a trade of ' + r.attacker.slice(0, 6) + '… right before yours and right after it'
-    + (r.leader === SOLX.MEV.seed ? ' (the known sandwich validator: your trades wait out its slots)' : '. Noted (your trades are never held for it)');
+  const msg = 'Sandwiched: ' + r.attacker.slice(0, 6) + '… traded this coin right before you and the other way right after it'   /* 3.43.9 */
+    + (r.listed ? ' (sandwich validator ' + r.listed.slice(0, 6) + '… was near; your trades wait out its slots)' : '. Validator ' + r.leader.slice(0, 6) + '… made the slot; noted');
   for (const p of LIVE.ports) p.say({ mev: msg });
 }
 const wsUrl = c => { const u = rpcUrl(c); return u ? u.replace(/^https:/, 'wss:') : 'wss://solana-rpc.publicnode.com'; };
@@ -1426,6 +1676,48 @@ function wsDrop(ws) { if (LIVE.ws !== ws) return; LIVE.ws = null; try { ws.close
 async function wsSub(c, addr, fn) { const r = await wsCall(c, 'accountSubscribe', [addr, { encoding: 'base64', commitment: 'processed' }]); if (r.result == null) throw new Error('subscribe refused'); LIVE.subs.set(r.result, fn); return r.result; }
 function wsUnsub(c, id) { if (!LIVE.subs.delete(id) || !LIVE.ws || LIVE.ws.readyState !== 1) return; LIVE.ws.send(JSON.stringify({ jsonrpc: '2.0', id: ++LIVE.id, method: 'accountUnsubscribe', params: [id] })); }
 function liveLedger() { for (const p of LIVE.ports) p.ledger(); }
+/* 3.42.0 (owner 1207: "pnl долго обновляется сделай чтоб было в лайве"): the BNB panel read its position every 1 s whatever happened.
+   Now every trade of the coin (its Transfer log) comes over BNB Chain's public WebSocket as soon as its block is out (about 0.45 s), and
+   the panel reads its position right then (and once more 0.45 s later, for a read node a moment behind the stream). The 1 s read stays
+   as the fallback. One socket for every tab, one subscription per coin, closed when no tab shows a BNB coin. Read only: nothing signed.
+   Socket measured 1207 on WBNB, 20 s: 48 Club's logs come 2 ms after the block's head (p50; max 16), drpc's 7 ms (but its free tier
+   refuses after a few sockets), publicnode's 11 s late (its HTTP reads are at the head; only its log stream lags): 48 Club first. */
+const BWSU = ['wss://rpc-bsc.48.club/ws/', 'wss://bsc.drpc.org', 'wss://bsc-rpc.publicnode.com'];
+const BWS = { ws: null, ok: false, id: 0, at: 0, want: new Map(), sub: new Map(), pend: new Map(), last: new Map(), off: 0, u: 0, got: false };
+/* 3.42.1: this PC's BNB trades waiting to land (hash -> {t, at}) and every tx hash the watched coins' logs showed in the last 15 s: a trade's
+   own log = it landed (a reverted tx has no logs), told to the panel at once ({bland}) instead of at its next receipt poll */
+const BMINE = new Map(), BSEEN = new Map();
+function bwsMine(h) { h = String(h || '').toLowerCase(); if (!/^0x[0-9a-f]{64}$/.test(h)) return; const n = Date.now(); for (const [k, v] of BMINE) if (n - v.t > 120000) BMINE.delete(k);
+  const s = BSEEN.get(h); BMINE.set(h, { t: n, at: s ? s.at : 0 }); if (s) for (const p of LIVE.ports) p.say({ bland: h, at: s.at }); }
+function bwsHold(t) { const tp = { say() {} }; bwsWatch(tp, t); setTimeout(() => bwsWatch(tp, null), 60000); }   /* a trade on a coin no tab watches (a list row): its logs for 60 s */
+function bwsSend(method, params) { if (!BWS.ws || BWS.ws.readyState !== 1) return 0; const id = ++BWS.id; try { BWS.ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params })); } catch (_) { return 0; } return id; }
+function bwsSub(t) { if (BWS.sub.has(t) || [...BWS.pend.values()].includes(t)) return; const id = bwsSend('eth_subscribe', ['logs', { address: t }]); if (id) BWS.pend.set(id, t); }
+function bwsOpen() {
+  if ((BWS.ws && BWS.ws.readyState <= 1) || !BWS.want.size || Date.now() < BWS.off) return;
+  let ws; try { ws = new WebSocket(BWSU[BWS.u % BWSU.length]); } catch (_) { BWS.u++; BWS.off = Date.now() + 5000; return; }
+  BWS.ws = ws; BWS.ok = false; BWS.got = false; BWS.sub.clear(); BWS.pend.clear(); BWS.at = Date.now();
+  setTimeout(() => { if (BWS.ws !== ws || BWS.ok) return; BWS.u++; BWS.ws = null; try { ws.close(); } catch (_) {} setTimeout(bwsOpen, 300); }, 5000);   /* not open in 5 s: the next node */
+  ws.onopen = () => { if (BWS.ws !== ws) return; BWS.ok = true; BWS.at = Date.now(); for (const t of BWS.want.keys()) bwsSub(t); };
+  ws.onmessage = e => { if (BWS.ws !== ws) return; BWS.at = Date.now(); let j; try { j = JSON.parse(e.data); } catch (_) { return; }
+    if (j.id != null && BWS.pend.has(j.id)) { const t = BWS.pend.get(j.id); BWS.pend.delete(j.id); if (j.result && BWS.want.has(t)) { BWS.sub.set(t, j.result); BWS.got = true; } else if (j.result) bwsSend('eth_unsubscribe', [j.result]);
+      else if (j.error) { BWS.got = false; try { ws.close(); } catch (_) {} }   /* refused (a free tier's limit): the next node (onclose) */
+      return; }
+    const r = j.params && j.params.result; if (j.method !== 'eth_subscription' || !r || !r.address || r.removed) return;
+    { const th = String(r.transactionHash || '').toLowerCase(), n0 = Date.now(); if (th) { if (!BSEEN.has(th)) { BSEEN.set(th, { at: n0 }); if (BSEEN.size > 3000) for (const [k, v] of BSEEN) { if (n0 - v.at > 15000) BSEEN.delete(k); else break; } }
+        const mn = BMINE.get(th); if (mn && !mn.at) { mn.at = n0; for (const p of LIVE.ports) p.say({ bland: th, at: n0 }); } } }
+    const t = String(r.address).toLowerCase(), ps = BWS.want.get(t), n = Date.now(); if (!ps || n - (BWS.last.get(t) || 0) < 200) return;   /* a busy coin: at most every 200 ms */
+    BWS.last.set(t, n); for (const p of ps) p.say({ btick: t }); };
+  ws.onclose = ws.onerror = () => { if (BWS.ws !== ws) return; if (!BWS.got) BWS.u++;   /* never subscribed there: the next node */
+    BWS.ws = null; BWS.ok = false; BWS.sub.clear(); BWS.pend.clear(); if (BWS.want.size) setTimeout(bwsOpen, 3000); };
+  const ka = setInterval(() => { if (BWS.ws !== ws) { clearInterval(ka); return; }   /* a reply every 20 s; silent 50 s = dead, reopened */
+    if (Date.now() - BWS.at > 50000) { clearInterval(ka); try { ws.close(); } catch (_) {} BWS.ws = null; BWS.ok = false; BWS.sub.clear(); BWS.pend.clear(); setTimeout(bwsOpen, 300); } else bwsSend('net_version', []); }, 20000);
+}
+function bwsWatch(p, t) {   /* the BNB coin this tab shows (null: none) */
+  for (const [k, ps] of BWS.want) if (ps.delete(p) && !ps.size) { BWS.want.delete(k); BWS.last.delete(k); const s = BWS.sub.get(k); BWS.sub.delete(k); if (s) bwsSend('eth_unsubscribe', [s]); }
+  t = /^0x[0-9a-fA-F]{40}$/.test(t || '') ? t.toLowerCase() : null;
+  if (t) { if (!BWS.want.has(t)) BWS.want.set(t, new Set()); BWS.want.get(t).add(p); if (BWS.ok) bwsSub(t); else bwsOpen(); }
+  if (!BWS.want.size && BWS.ws) { const ws = BWS.ws; BWS.ws = null; BWS.ok = false; BWS.sub.clear(); BWS.pend.clear(); try { ws.close(); } catch (_) {} }
+}
 chrome.runtime.onConnect.addListener(port => {
   if (port.name !== 'live' || !port.sender || port.sender.id !== chrome.runtime.id) return;
   const S = { a: null, mint: null, isMint: false, ids: [], st: null, L: [], usd: null, poll: 0, rate: 0, chk: 0, lastN: 0, tm: 0, last: 0, gen: 0, c: null, pubs: [], raws: new Map(), atas: [], rsl: new Map(), ar: 0 };
@@ -1575,10 +1867,10 @@ chrome.runtime.onConnect.addListener(port => {
   };
   port.resub = () => { if (!S.a) return; stop(); const g = ++S.gen; start(g).catch(e => { if (g === S.gen) post({ err: String((e && e.message) || e) }); }); };
   port.ledger = async () => { if (!S.mint) return; S.L = await ledOf(S.mint, S.pubs); if (S.st) paint(); else port.resub(); };
-  port.onMessage.addListener(m => { if (!m || m.op !== 'watch') return; S.a = m.a || null; S.isMint = !!m.isMint;
+  port.onMessage.addListener(m => { if (m && m.op === 'bwatch') { bwsWatch(port, m.a); return; } if (!m || m.op !== 'watch') return; S.a = m.a || null; S.isMint = !!m.isMint;
     if (S.a) { const h = hostOf((port.sender && port.sender.url) || ''); LHOST = h; telePing(h, /^0x/i.test(S.a) ? 'bsc' : 'sol').catch(() => {}); } if (S.a) port.resub(); else { S.gen++; stop(); } });
   LIVE.ports.add(port);
-  port.onDisconnect.addListener(() => { LIVE.ports.delete(port); S.gen++; stop(); if (!LIVE.ports.size && LIVE.ws && !(typeof SNIPE !== 'undefined' && SNIPE.busy())) { try { LIVE.ws.close(); } catch (_) {} LIVE.ws = null; } });
+  port.onDisconnect.addListener(() => { LIVE.ports.delete(port); bwsWatch(port, null); S.gen++; stop(); if (!LIVE.ports.size && LIVE.ws && !(typeof SNIPE !== 'undefined' && SNIPE.busy())) { try { LIVE.ws.close(); } catch (_) {} LIVE.ws = null; } });
 });
 
 const SYM = new Map();

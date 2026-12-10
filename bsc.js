@@ -30,7 +30,8 @@ const BSC = (() => {
     for (let i = 0; i < L.length; i++) {
       const u = L[(RI + i) % L.length];
       try {
-        const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+        /* 3.42.3 (owner 1207: BNB sells "quote 6575 ms"): a node that hangs no longer holds the call: 2.5 s (a simulation 4 s), then the next node */
+        const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(/simulate|estimateGas/.test(method) ? 4000 : 2500) });
         if (r.status === 429 || r.status >= 500) { err = new Error(u + ' ' + r.status); continue; }
         const j = await r.json(); if (j.error) { const e = new Error(j.error.message || JSON.stringify(j.error));
           if (/rate limit|limit exceeded|too many|capacity|busy|timeout|timed out|header not found|missing trie|unavailable|-32005/i.test(e.message + ' ' + j.error.code)) { err = e; continue; }   /* 3.31.6: a node's limit = ask the next one */
@@ -44,7 +45,7 @@ const BSC = (() => {
     for (let i = 0; i < READ.length; i++) {
       const u = READ[(RI + i) % READ.length];
       try {
-        const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(calls.map(([m, p], k) => ({ jsonrpc: '2.0', id: k, method: m, params: p }))) });
+        const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(calls.map(([m, p], k) => ({ jsonrpc: '2.0', id: k, method: m, params: p }))), signal: AbortSignal.timeout(4000) });
         if (!r.ok) continue; const j = await r.json(); if (!Array.isArray(j)) continue;
         if (j.some(x => x && x.error && /rate limit|limit exceeded|too many|capacity|busy|timeout|timed out|header not found|missing trie|unavailable/i.test(String(x.error.message)))) continue;   /* 3.32.0: a node's limit inside a batch = the next node (was read as 'no pool') */
         const out = new Array(calls.length).fill(null); for (const x of j) if (x && x.id != null) out[x.id] = x.error ? null : x.result; return out;
@@ -76,7 +77,10 @@ const BSC = (() => {
   /* 3.29.38 (owner 1126, What If Boy 0xa8b9..7777: a Flap coin on its curve quoted in FXIon, "not yet"): the same router trades it along
      BNB -> FXIon (PancakeSwap V3) -> Flap curve (step kind 6, pool = the coin). Steps allowed: kind 1 = a PancakeSwap V3 pool (its factory
      is checked on chain), kind 6 = the coin's own Flap curve, kind 9 = OpenFour's manager. A path someone else used is taken only then. */
-  const isB = (s, i) => low(s[i]) === low(C.WBNB) || (s[0] === 26 && low(s[i]) === ZERO);   /* BNB: WBNB, or native on a kind 26 step */
+  /* 3.42.0 (owner 1207, 4Gacha 0xf8f2..ffff on GMGN: 'no BNB market found'): OpenFour's manager now also trades a coin straight for native
+     BNB: ONE step of kind 9, BNB (0x0) <-> the coin, pool = the manager (seen in its real buys / sells through the router, hookData as
+     before). Native BNB is taken on a kind 9 step too (the manager is still checked in ofPools) */
+  const isB = (s, i) => low(s[i]) === low(C.WBNB) || ((s[0] === 26 || s[0] === 9) && low(s[i]) === ZERO);   /* BNB: WBNB, or native on a kind 26 / 9 step */
   /* 3.31.4: a migrated coin's path may end on its PancakeSwap V2 / V3 pool (kind 0 / 1, factory checked in ofPools); each step must start
      with the token the step before ended with (native BNB = WBNB) */
   const linked = P => P.every((s, i) => !i || low(s[1]) === low(P[i - 1][2]) || ([low(s[1]), low(P[i - 1][2])].every(t => t === ZERO || t === low(C.WBNB))));
@@ -191,7 +195,13 @@ const BSC = (() => {
   async function ofAllowSlot(a, me) {
     const k = a + '|' + low(me); if (OFS.has(k)) return OFS.get(k);
     const x = await rpc('eth_createAccessList', [{ from: me, to: a, data: E.call('allowance(address,address)', [me, OF.R]) }, 'latest'], [READ[0]]).catch(() => null);
-    const K = (((x && x.accessList) || []).find(y => low(y.address) === a) || {}).storageKeys || [], key = K.length === 1 ? K[0] : null; OFS.set(k, key); return key;
+    const K = (((x && x.accessList) || []).find(y => low(y.address) === a) || {}).storageKeys || []; let key = K.length === 1 ? K[0] : null;
+    /* 3.44.0 (BNB route gate 1210, FQI 0xf997..7777: its allowance() reads more than one slot, no key was taken, the sell quote reverted
+       and a sell had no quote): each slot is tried, the one that really sets the allowance is kept */
+    if (!key && K.length > 1) for (const sk of K.slice(0, 6)) {
+      const v = await rpc('eth_call', [{ to: a, data: E.call('allowance(address,address)', [me, OF.R]) }, 'latest', { [a]: { stateDiff: { [sk]: '0x' + (123456789n).toString(16).padStart(64, '0') } } }], [READ[0]]).catch(() => '0x');
+      if (words(v)[0] === 123456789n) { key = sk; break; } }
+    OFS.set(k, key); return key;
   }
   async function ofQuote(r, side, amt, me, urls) {
     const data = E.call(OFSIG, [side === 'buy' ? r.paths.buy : r.paths.sell, ZERO, amt, 1n, BigInt(Math.floor(Date.now() / 1000) + 120)]);
@@ -329,7 +339,25 @@ const BSC = (() => {
   }
   const pathName = m => 'PancakeSwap ' + [...new Set(m.hops.map(h => h.k === 'v2' ? 'V2' : h.k === 'v3' ? 'V3' : 'Infinity'))].join(' + ') +
     (m.toks.length > 2 ? ' via ' + m.toks.slice(1, -1).map(t => STN[t] || t.slice(0, 6)).join(' + ') : '');
+  /* 3.42.7 (owner 1207 "speed up the price too": a path's quote was 2-3 node calls one after another, ~455 ms on 0xd4bc..7777): the whole
+     path in ONE eth_call. PathQ (source + build: extension/pathq/PathQ.sol, solc 0.8.24, paris) is never deployed: the call's state
+     override puts its code at PQA for that one read. It makes the same hop calls as below (hopCall), each fed the previous hop's output,
+     and answers the last one (0 when a hop fails). Anything but one 32-byte word (a node that refuses or ignores the override
+     answers an empty 0x) or a 0 -> hop by hop as before; 3 misses in a row = off for 10 min. */
+  const PQA = '0x00000000000000000000000000000000005a4b51', PQC = '0x608060405234801561001057600080fd5b50600036606082808080806100258782610448565b9450945094509450945060005b855181101561025a57600085828151811061004f5761004f610568565b60200260200101519050600085838151811061006d5761006d610568565b6020026020010151905081518160206100869190610594565b11156100b6576040805160006020820152016040516020818303038152906040529850505050505050505061027e565b83816020840101526000808985815181106100d3576100d3610568565b60200260200101516001600160a01b0316846040516100f291906105ad565b6000604051808303816000865af19150503d806000811461012f576040519150601f19603f3d011682016040523d82523d6000602084013e610134565b606091505b5091509150811580610147575060208151105b15610178576040805160006020820152016040516020818303038152906040529a505050505050505050505061027e565b600060001988878151811061018f5761018f610568565b6020026020010151146101bb578786815181106101ae576101ae610568565b60200260200101516101d5565b6001602083516101cb91906105dc565b6101d591906105fe565b82519091506101e5826001610594565b6101f0906020610611565b1115610224576040805160006020820152015b6040516020818303038152906040529b50505050505050505050505061027e565b6020810260208301015196508660000361024957604080516000602082015201610203565b505060019093019250610032915050565b50604080516020810183905201604051602081830303815290604052955050505050505b915050805190602001f35b634e487b7160e01b600052604160045260246000fd5b604051601f8201601f1916810167ffffffffffffffff811182821017156102c8576102c8610289565b604052919050565b600067ffffffffffffffff8211156102ea576102ea610289565b5060051b60200190565b6000601f83601f84011261030757600080fd5b8235602061031c610317836102d0565b61029f565b82815260059290921b8501810191818101908784111561033b57600080fd5b8287015b848110156103d257803567ffffffffffffffff808211156103605760008081fd5b818a0191508a603f8301126103755760008081fd5b8582013560408282111561038b5761038b610289565b61039c828b01601f1916890161029f565b92508183528c818386010111156103b35760008081fd5b818185018985013750600090820187015284525091830191830161033f565b50979650505050505050565b600082601f8301126103ef57600080fd5b813560206103ff610317836102d0565b8083825260208201915060208460051b87010193508684111561042157600080fd5b602086015b8481101561043d5780358352918301918301610426565b509695505050505050565b600080600080600060a0868803121561046057600080fd5b853567ffffffffffffffff8082111561047857600080fd5b818801915088601f83011261048c57600080fd5b8135602061049c610317836102d0565b82815260059290921b8401810191818101908c8411156104bb57600080fd5b948201945b838610156104ef5785356001600160a01b03811681146104e05760008081fd5b825294820194908201906104c0565b9950508901359250508082111561050557600080fd5b61051189838a016102f4565b9550604088013591508082111561052757600080fd5b61053389838a016103de565b9450606088013591508082111561054957600080fd5b50610556888289016103de565b95989497509295608001359392505050565b634e487b7160e01b600052603260045260246000fd5b634e487b7160e01b600052601160045260246000fd5b808201808211156105a7576105a761057e565b92915050565b6000825160005b818110156105ce57602081860181015185830152016105b4565b506000920191825250919050565b6000826105f957634e487b7160e01b600052601260045260246000fd5b500490565b818103818111156105a7576105a761057e565b80820281158282048414176105a7576105a761057e56fea2646970667358221220c7c9d475804fc048ad5421c89fdf8ac649ed5d3b197b8160c6399425708f90a764736f6c63430008180033';
+  const PQ = { miss: 0, off: 0 }, PQS = 0x5a4b51c0ffee5a4b51c0ffee12345n;   /* the amount's placeholder: found in each hop's call data */
+  function pqParams(r, side, amt) {
+    if (Date.now() < PQ.off) return null; const H = side === 'buy' ? r.hops : r.hops.slice().reverse().map(revHop), w = PQS.toString(16).padStart(64, '0'), to = [], data = [], at = [], wd = [];
+    for (const h of H) { const c = hopCall(h, PQS)[1][0], hex = c.data.slice(10), i = hex.indexOf(w);
+      if (i < 0 || i % 64 || hex.indexOf(w, i + 64) >= 0) return null;
+      to.push(c.to); data.push(c.data.replace(w, '0'.repeat(64))); at.push(BigInt(4 + i / 2)); wd.push(h.k === 'v2' ? MAXU : 0n); }
+    return [{ to: PQA, data: '0x' + E.call('f(address[],bytes[],uint256[],uint256[],uint256)', [to, data, at, wd, amt]).slice(10) }, 'latest', { [PQA]: { code: PQC } }];
+  }
   async function pathQuote(r, side, amt, urls) {
+    const pq = pqParams(r, side, amt);
+    if (pq) { let ok = false; try { const res = await rpc('eth_call', pq, urls);
+        if (typeof res === 'string' && res.length === 66) { ok = true; PQ.miss = 0; const v = BigInt(res); if (v > 0n) return v; } } catch (e) {}
+      if (!ok && ++PQ.miss >= 3) { PQ.off = Date.now() + 600000; PQ.miss = 0; } }
     let x = amt; const H = side === 'buy' ? r.hops : r.hops.slice().reverse().map(revHop);
     for (const h of H) { const c = hopCall(h, x); x = hopOut(h, await rpc(c[0], c[1], urls)); if (!(x > 0n)) return 0n; }
     return x;
@@ -364,7 +392,16 @@ const BSC = (() => {
 
   /* ---------- the coin: which venue trades it ---------- */
   const RC = new Map();   /* token -> {route, ...} for 20 s */
-  async function route(token, fresh) {
+  /* 3.42.5 (owner 1207: "the balance and the position load slowly"): a coin's first venue lookup takes ~5 s on a roundabout market (0xd4bc..7777
+     via FXIon), and the position read, the ParaSwap watch, the hotkeys' prep and a trade each started their OWN lookup at once. One lookup per
+     coin now; everyone asking meanwhile waits for that one (a fresh refresh and the cached answers are as before) */
+  const RCP = new Map();
+  function route(token, fresh) {
+    const a = low(token), c = RC.get(a), age = c ? Date.now() - c.t : 1e12;
+    if (fresh || age < 20000 || (age < 120000 && ROUTES.includes(c.route))) return routeX(token, fresh);
+    let p = RCP.get(a); if (!p) { p = routeX(token, false).finally(() => { if (RCP.get(a) === p) RCP.delete(a); }); RCP.set(a, p); } return p;
+  }
+  async function routeX(token, fresh) {
     const a = low(token), c = RC.get(a); if (c && !fresh && Date.now() - c.t < 20000) return c;
     if (c && !fresh && Date.now() - c.t < 120000 && ROUTES.includes(c.route)) { if (!c.rf) { c.rf = 1; route(token, true).catch(() => {}).finally(() => { c.rf = 0; }); } return c; }   /* 3.30.2 */
     const fees = [100, 500, 2500, 10000];
@@ -492,8 +529,16 @@ const BSC = (() => {
   const from = i => [READ[i % READ.length], ...READ.filter((_, j) => j !== i % READ.length)];
   async function quoteSafe(r, side, amt) {
     if (READ.length < 2) return quote(r, side, amt);
-    const [q1, q2] = await Promise.all([quote(r, side, amt, from(RI)).catch(() => null), quote(r, side, amt, from(RI + 1)).catch(() => null)]);
-    const L = [q1, q2].filter(x => x != null && x > 0n); if (!L.length) return quote(r, side, amt); if (L.length === 1) return L[0];
+    /* 3.42.3: still two nodes' answers (the higher one counts), but a node 400 ms behind the first answer is not waited for: a third one is
+       asked and the first two answers count (was: both of the first two, however long one took) */
+    const q = i => quote(r, side, amt, from(RI + i)).then(v => v != null && v > 0n ? v : null, () => null);
+    const L = await new Promise(res => { const got = []; let asked = 0, back = 0, t3 = null;
+      const go = i => { asked++; q(i).then(v => { back++; if (v != null) got.push(v);
+        if (got.length >= 2) { clearTimeout(t3); return res(got.slice(0, 2)); }
+        if (asked < 3 && READ.length > 2) { if (back === asked) { clearTimeout(t3); go(2); } else if (got.length === 1 && !t3) t3 = setTimeout(() => { if (asked < 3 && got.length < 2) go(2); }, 400); return; }
+        if (back === asked) { clearTimeout(t3); res(got); } }); };
+      go(0); go(1); });
+    if (!L.length) return quote(r, side, amt); if (L.length === 1) return L[0];
     const hi = L[0] > L[1] ? L[0] : L[1], lo = L[0] > L[1] ? L[1] : L[0];
     if (hi - lo > hi * 3n / 100n) { const q3 = await quote(r, side, amt, from(RI + 2)).catch(() => null); if (q3 != null && q3 > 0n) { const s = [lo, hi, q3].sort((x, y) => x < y ? -1 : x > y ? 1 : 0); return s[1]; } }
     return hi;
@@ -573,27 +618,39 @@ const BSC = (() => {
      (150-600 ms), the nonce read (110-380 ms) and the first relay; then the landing was seen late (polls one after another every 0.2 s,
      two of the four read nodes see a block ~370 ms after publicnode). Now, while the mouse rests on a key, the trade is made ready here
      (quote from two nodes as before, gas, balance / allowance, nonce) and kept 2.5 s: the click signs (2 ms) and sends. */
-  const PREP = new Map(), pk = (t, side, v) => low(t) + '|' + side + '|' + v;
+  const PREP = new Map(), pk = (t, side, v, me) => low(t) + '|' + side + '|' + v + '|' + low(me || '');   /* 3.43.0: per wallet */
   const NREAD = new Map();   /* address -> {n: the node's pending count, t} */
   async function nonceRead(me) { const n = BigInt(await rpc('eth_getTransactionCount', [me, 'pending'])); NREAD.set(me, { n, t: Date.now() }); return n; }
-  async function prep(o, me) {   /* {side, token, bnb | pct, gwei} */
-    const side = o.side === 'sell' ? 'sell' : 'buy', v = String(side === 'buy' ? +o.bnb : +o.pct), k = pk(o.token, side, v), c = PREP.get(k);
-    if (c && Date.now() - c.t0 < 1200) return { ok: true, cached: true };
-    const p = (async () => {
-      const r = await route(o.token); if (!ROUTES.includes(r.route)) throw new Error(r.why || 'no route'); r.me = me;
-      const gpP = gasPrice(+o.gwei || 0, +o.pg || 0), nP = nonceRead(me).catch(() => null); let amt, bal = null, al = null, have = null;
-      if (side === 'buy') { amt = BigInt(Math.round(+o.bnb * 1e18)); have = await bnb(me); }
-      else { const sp = spenderOf(r); [bal, al] = await Promise.all([balanceOf(r.token, me), sp ? allowance(r.token, me, sp) : null]);
-        const pct = Math.max(0, Math.min(100, +o.pct || 0)); amt = pct >= 100 ? bal : bal * BigInt(Math.round(pct * 100)) / 10000n; if (!(amt > 0n)) throw new Error('none held'); }
-      const [est, gp] = await Promise.all([quoteSafe(r, side, side === 'sell' && (r.route === 'four' || r.route === 'four_x') ? amt / 10n ** 9n * 10n ** 9n : amt), gpP]); await nP;
-      return { amt, bal, al, have, est, gp, pg: +o.pg || 0, gw: +o.gwei || 0, t: Date.now() };
-    })();
-    PREP.set(k, { t0: Date.now(), p }); p.catch(() => { if (PREP.get(k) && PREP.get(k).p === p) PREP.delete(k); });
-    const x = await p.catch(e => ({ err: String(e.message || e) })); return x.err ? { err: x.err } : { ok: true };
+  async function prep(o, me) {   /* {side, token, bnb | pct, gwei}; me = one address or several (3.43.0: the ticked BNB wallets, one quote for a buy) */
+    const M = (Array.isArray(me) ? me : [me]).filter(Boolean), side = o.side === 'sell' ? 'sell' : 'buy', v = String(side === 'buy' ? +o.bnb : +o.pct), ks = M.map(m => pk(o.token, side, v, m));
+    if (!M.length) return { err: 'no wallet' };
+    if (ks.every(k => { const c = PREP.get(k); return c && Date.now() - c.t0 < 1200; })) return { ok: true, cached: true };
+    const t0 = Date.now(), pg = +o.pg || 0, gw = +o.gwei || 0, bA = side === 'buy' ? BigInt(Math.round(+o.bnb * 1e18)) : 0n;
+    const rP = route(o.token).then(r => { if (!ROUTES.includes(r.route)) throw new Error(r.why || 'no route'); return r; }), gpP = gasPrice(gw, pg);
+    const bq = side === 'buy' ? rP.then(r => quoteSafe(Object.assign({}, r, { me: M[0] }), 'buy', bA)) : null;
+    for (const x of [rP, gpP, bq]) if (x) x.catch(() => {});
+    const P = M.map((m, i) => { const p = (async () => {
+      const r = Object.assign({}, await rP, { me: m }), nP = nonceRead(m).catch(() => null); let amt, bal = null, al = null, have = null, est;
+      if (side === 'buy') { amt = bA; [have, est] = await Promise.all([bnb(m), bq]); }
+      else { const sp = spenderOf(r); [bal, al] = await Promise.all([balanceOf(r.token, m), sp ? allowance(r.token, m, sp) : null]);
+        const pct = Math.max(0, Math.min(100, +o.pct || 0)); amt = pct >= 100 ? bal : bal * BigInt(Math.round(pct * 100)) / 10000n; if (!(amt > 0n)) throw new Error('none held');
+        est = await quoteSafe(r, side, r.route === 'four' || r.route === 'four_x' ? amt / 10n ** 9n * 10n ** 9n : amt); }
+      const gp = await gpP; await nP;
+      return { amt, bal, al, have, est, gp, pg, gw, t: Date.now() };
+    })(); prepPut(ks[i], t0, p); return p; });
+    const R = await Promise.allSettled(P), ok = R.filter(x => x.status === 'fulfilled').length;
+    return ok ? { ok: true, ready: ok, of: M.length } : { err: String((R[0].reason && R[0].reason.message) || R[0].reason || 'failed') };
   }
-  async function prepTake(token, side, v) {   /* the ready trade, used once; an answer still on its way is waited for (it is nearer than a new one) */
-    const k = pk(token, side, String(v)), c = PREP.get(k); if (!c || Date.now() - c.t0 > 2500) return null; PREP.delete(k);
-    const x = await c.p.catch(() => null); return x && Date.now() - x.t < 2500 ? x : null;
+  /* 3.42.6 (owner 1207, "prep 302, quote 455": a click while the hotkeys' 1.8 s refresh of its key was running waited 300 ms for it, then
+     quoted anew): a refresh no longer hides the answer before it; the click takes the last ready one (up to 2.5 s old, as always) at once */
+  function prepPut(k, t0, p) { const o = PREP.get(k), e = { t0, p, v: o && o.v && Date.now() - o.v.t < 2500 ? o.v : null }; PREP.set(k, e);
+    p.then(x => { if (PREP.get(k) === e) e.v = x; }, () => { if (PREP.get(k) === e) PREP.delete(k); }); }
+  async function prepTake(token, side, v, me) {   /* the ready trade, used once; an answer still on its way is waited for (it is nearer than a new one) */
+    const k = pk(token, side, String(v), me), c = PREP.get(k); if (!c) return null; PREP.delete(k);
+    if (c.v && Date.now() - c.v.t < 2500) return c.v;
+    if (Date.now() - c.t0 > 2500) return null;
+    const x = await Promise.race([c.p.catch(() => null), new Promise(z => setTimeout(() => z(null), 300))]);   /* 3.42.3: a prep still on its way after 300 ms is not waited for */
+    return x && Date.now() - x.t < 2500 ? x : null;
   }
 
   /* 3.31.1 (owner 1201: "горячие клавиши тоже ускорь"): a hotkey has no hover, so it paid the whole quote at the press. While a BNB coin is
@@ -601,7 +658,7 @@ const BSC = (() => {
      The quotes of all four go in ONE batch request to each of two nodes (the same two-node rule as quoteSafe: the higher one, a node
      missing or the two > 3 % apart -> the normal quoteSafe for that amount); gas, BNB, nonce once for all. ~5 requests a cycle. */
   async function batchAt(u, P) {
-    const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(P.map((p, i) => ({ jsonrpc: '2.0', id: i, method: 'eth_call', params: p }))) });
+    const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(P.map((p, i) => ({ jsonrpc: '2.0', id: i, method: 'eth_call', params: p }))), signal: AbortSignal.timeout(2500) });
     const j = await r.json(), o = new Array(P.length).fill(null); if (Array.isArray(j)) for (const x of j) if (x && x.id != null && x.result && !x.error) o[x.id] = x.result; return o;
   }
   async function qParams(r, side, amt) {   /* the one eth_call that quotes this trade; null = this venue needs more than one call */
@@ -611,9 +668,10 @@ const BSC = (() => {
       const sk = await ofAllowSlot(r.token, r.me).catch(() => null);
       return sk ? [{ from: r.me, to: OF.R, data }, 'latest', { [r.token]: { stateDiff: { [sk]: '0x' + amt.toString(16).padStart(64, '0') } } }] : [{ from: r.me, to: OF.R, data }, 'latest']; }
     if (r.route === 'four_x') return null;
+    if (r.route === 'pancake_path') return pqParams(r, side, amt);   /* 3.42.7: the hotkeys' batch quotes a path too */
     const c = quoteCall(r, side, amt); return c ? c[1] : null;
   }
-  const qParse = (r, side, res) => r.route === 'infinity' || r.route === 'openfour' ? (words(res)[0] || 0n) : quoteParse(r, side, res);
+  const qParse = (r, side, res) => r.route === 'infinity' || r.route === 'openfour' || r.route === 'pancake_path' ? (typeof res === 'string' && res.length === 66 ? BigInt(res) : 0n) : quoteParse(r, side, res);
   async function quoteMany(r, side, amts) {
     const P = await Promise.all(amts.map(a => qParams(r, side, a)));
     if (P.some(p => !p)) return Promise.all(amts.map(a => quoteSafe(r, side, a).catch(() => 0n)));
@@ -622,22 +680,27 @@ const BSC = (() => {
       if (L.length < 2) return quoteSafe(r, side, a).catch(() => 0n);
       const hi = L[0] > L[1] ? L[0] : L[1], lo = L[0] > L[1] ? L[1] : L[0]; return hi - lo > hi * 3n / 100n ? quoteSafe(r, side, a).catch(() => 0n) : hi; }));
   }
-  async function prepAll(o, me) {   /* {token, buys: [BNB], sells: [%], gwei, pg} -> the same ready trades prep() makes, all at once */
-    const r = await route(o.token); if (!ROUTES.includes(r.route)) return { err: r.why || 'no route' }; r.me = me;
-    const t0 = Date.now(), pg = +o.pg || 0, gw = +o.gwei || 0, four = r.route === 'four' || r.route === 'four_x';
-    const base = Promise.all([gasPrice(gw, pg), bnb(me), nonceRead(me).catch(() => null)]);
+  async function prepAll(o, me) {   /* {token, buys: [BNB], sells: [%], gwei, pg} -> the same ready trades prep() makes, all at once; me = one address or
+       several (3.43.0: the ticked BNB wallets; the buy quotes and the gas price once for all, each wallet its BNB, nonce and own sells) */
+    const M = (Array.isArray(me) ? me : [me]).filter(Boolean); if (!M.length) return { err: 'no wallet' };
+    const r0 = await route(o.token); if (!ROUTES.includes(r0.route)) return { err: r0.why || 'no route' };
+    const t0 = Date.now(), pg = +o.pg || 0, gw = +o.gwei || 0, four = r0.route === 'four' || r0.route === 'four_x', gP = gasPrice(gw, pg); gP.catch(() => {});
     const B = (o.buys || []).slice(0, 4).map(v => +v).filter(v => v > 0), S = (o.sells || []).slice(0, 4).map(v => +v).filter(v => v > 0 && v <= 100);
-    const bA = B.map(v => BigInt(Math.round(v * 1e18))), bQ = B.length ? quoteMany(r, 'buy', bA) : Promise.resolve([]);
-    const sp = spenderOf(r), sP = S.length ? Promise.all([balanceOf(r.token, me), sp ? allowance(r.token, me, sp) : null]).then(async ([bal, al]) => {
-      const amts = S.map(p => p >= 100 ? bal : bal * BigInt(Math.round(p * 100)) / 10000n), qa = amts.map(a => four ? a / 10n ** 9n * 10n ** 9n : a);
-      const q = bal > 0n ? await quoteMany(r, 'sell', qa.map(a => a > 0n ? a : 1n)) : amts.map(() => 0n); return { bal, al, amts, q }; }) : null;
-    const put = (side, v, f) => { const k = pk(o.token, side, String(v)), p = f(); PREP.set(k, { t0, p }); p.catch(() => { if (PREP.get(k) && PREP.get(k).p === p) PREP.delete(k); }); return p; };
-    const L = [
-      ...B.map((v, i) => put('buy', v, async () => { const [[gp, have], q] = await Promise.all([base, bQ]); if (!(q[i] > 0n)) throw new Error('no quote'); return { amt: bA[i], bal: null, al: null, have, est: q[i], gp, pg, gw, t: Date.now() }; })),
-      ...S.map((v, i) => put('sell', v, async () => { const [[gp], s] = await Promise.all([base, sP]); if (!(s.amts[i] > 0n) || !(s.q[i] > 0n)) throw new Error('none held'); return { amt: s.amts[i], bal: s.bal, al: s.al, have: null, est: s.q[i], gp, pg, gw, t: Date.now() }; }))];
+    const bA = B.map(v => BigInt(Math.round(v * 1e18))), bQ = B.length ? quoteMany(Object.assign({}, r0, { me: M[0] }), 'buy', bA) : Promise.resolve([]); bQ.catch(() => {});
+    const L = [];
+    for (const m of M) {
+      const r = Object.assign({}, r0, { me: m }), base = Promise.all([gP, bnb(m), nonceRead(m).catch(() => null)]); base.catch(() => {});
+      const sp = spenderOf(r), sP = S.length ? Promise.all([balanceOf(r.token, m), sp ? allowance(r.token, m, sp) : null]).then(async ([bal, al]) => {
+        const amts = S.map(p => p >= 100 ? bal : bal * BigInt(Math.round(p * 100)) / 10000n), qa = amts.map(a => four ? a / 10n ** 9n * 10n ** 9n : a);
+        const q = bal > 0n ? await quoteMany(r, 'sell', qa.map(a => a > 0n ? a : 1n)) : amts.map(() => 0n); return { bal, al, amts, q }; }) : null;
+      if (sP) sP.catch(() => {});
+      const put = (side, v, f) => { const k = pk(o.token, side, String(v), m), p = f(); prepPut(k, t0, p); return p; };
+      L.push(...B.map((v, i) => put('buy', v, async () => { const [[gp, have], q] = await Promise.all([base, bQ]); if (!(q[i] > 0n)) throw new Error('no quote'); return { amt: bA[i], bal: null, al: null, have, est: q[i], gp, pg, gw, t: Date.now() }; })),
+        ...S.map((v, i) => put('sell', v, async () => { const [[gp], s] = await Promise.all([base, sP]); if (!(s.amts[i] > 0n) || !(s.q[i] > 0n)) throw new Error('none held'); return { amt: s.amts[i], bal: s.bal, al: s.al, have: null, est: s.q[i], gp, pg, gw, t: Date.now() }; })));
+    }
     const R = await Promise.allSettled(L); return { ok: true, ready: R.filter(x => x.status === 'fulfilled').length, of: L.length };
   }
-  function prepDrop(token) { const p = low(token) + '|'; for (const k of [...PREP.keys()]) if (k.startsWith(p)) PREP.delete(k); }
+  function prepDrop(token, me) { const p = low(token) + '|', e = '|' + low(me || ''); for (const k of [...PREP.keys()]) if (k.startsWith(p) && (!me || k.endsWith(e))) PREP.delete(k); }   /* 3.43.0: only this wallet's */
   let warmT = 0;
   /* 3.29.33 (owner 1126 "бнб покупки и продажи очень медленные"): the quote is asked of TWO nodes (security, 3.26.1) and the panel's
      polling kept only one of them warm: the other paid a new connection (350-900 ms) on every click. Every read node is kept warm too. */
@@ -648,10 +711,12 @@ const BSC = (() => {
      rt.base, the stablecoin); o.amt = a sell's exact amount of the token (else o.pct); o.chk(amt) -> the output the coin's BNB market
      gives for the same money: the trade's own quote must be >= 97 % of it or nothing is sent */
   async function trade(o, key, me) {
-    const T0 = Date.now(), r = o.rt || await route(o.token); if (!ROUTES.includes(r.route) && r.route !== 'four_q') throw new Error(r.why || 'no BNB market for this coin');
+    const T0 = Date.now(), r = Object.assign({}, o.rt || await route(o.token));   /* 3.43.0: a copy: r.me below is this wallet's */
+    if (!ROUTES.includes(r.route) && r.route !== 'four_q') throw new Error(r.why || 'no BNB market for this coin');
+    const TM = { route: Date.now() - T0 }; let TL = Date.now(); const lap = k => { const n = Date.now(); TM[k] = n - TL; TL = n; };   /* 3.42.3: where the ms went, shown when the quote is slow */
     r.me = me;
     const slip = Math.max(0.1, Math.min(100, +o.slip || 15)) / 100, buy = o.side === 'buy', live = o.live !== false, inTok = buy && r.base ? low(r.base) : null, sp = buy && !inTok ? null : spenderOf(r);
-    const pc = live && !o.rt ? await prepTake(o.token, buy ? 'buy' : 'sell', buy ? +o.bnb : +o.pct) : null; if (!o.rt) prepDrop(o.token);   /* 3.30.1 */
+    const pc = live && !o.rt ? await prepTake(o.token, buy ? 'buy' : 'sell', buy ? +o.bnb : +o.pct, me) : null; if (!o.rt) prepDrop(o.token, me); lap('prep');   /* 3.30.1 */
     const gpP = pc && pc.pg === (+o.pg || 0) && pc.gw === (+o.gwei || 0) ? Promise.resolve(pc.gp) : gasPrice(+o.gwei || 0, +o.pg || 0), haveP = buy ? (inTok ? balanceOf(inTok, me) : pc ? Promise.resolve(pc.have) : bnb(me)) : null, feeP = inTok ? bnb(me) : null, alP = sp && live ? (pc && pc.al != null ? Promise.resolve(pc.al) : allowance(inTok || r.token, me, sp)) : null, nP = live ? nonceOf(me) : null;
     for (const p of [gpP, haveP, feeP, alP, nP]) if (p) p.catch(() => {});
     let held = null, used = false;   /* held: a nonce taken and not sent yet (handed back when the trade stops); used: nP's nonce went out */
@@ -661,7 +726,7 @@ const BSC = (() => {
       else { sbal = await balanceOf(r.token, me);
         if (o.amt != null) { amt = BigInt(o.amt); if (sbal < amt) throw new Error('not enough ' + (BST[low(r.token)] || r.sym || 'tokens') + ': ' + (Number(sbal) / 1e18).toFixed(2) + ', this needs ' + (Number(amt) / 1e18).toFixed(2)); }
         else { const pct = Math.max(0, Math.min(100, +o.pct || 0)); amt = pct >= 100 ? sbal : sbal * BigInt(Math.round(pct * 100)) / 10000n; }
-        if (!(amt > 0n)) throw new Error('you hold none of this token'); }
+        if (!(amt > 0n)) throw new Error('you hold none of this token'); lap('bal'); }
       const ready = pc && pc.amt === amt && (buy || pc.bal === sbal);   /* a sell: only when the balance is still the one it was made for */
       /* 3.37.1: ParaSwap really gave more on this side lately: its price for this exact trade is asked next to Strike's own quote */
       const pw = !o.rt && !r.base ? PSWS.get(low(r.token)) : null, sd = buy ? 'buy' : 'sell';
@@ -672,10 +737,11 @@ const BSC = (() => {
         const a = low(o.token); RC.delete(a); OFB.delete(a); MK.delete(a); const m = String(e.message || e);
         throw new Error(/\bSPL\b|execution reverted/.test(m) ? 'a pool on this coin\'s path is empty on that side right now (' + m.slice(0, 60) + '): nothing sent, the route is looked up again, press once more' : m); });
       const ckP = o.chk ? o.chk(amt).catch(() => null) : null;
-      const [est, gp] = await Promise.all([qP, gpP]);
+      const [est, gp] = await Promise.all([qP, gpP]); lap(ready ? 'ready' : 'quote');
       if (!(est > 0n)) throw new Error('no quote for this trade: not sent');   /* HAKI minout_guard: never trade with no minimum */
       if (ckP) { const ref = await ckP; if (!(ref > 0n)) throw new Error('could not check this trade against the coin\'s BNB market: not sent, press once more');
         if (est * 1000n < ref * 970n) throw new Error('this way gives ' + (Number(est * 1000n / ref) / 10).toFixed(1) + ' % of what the BNB market gives for the same money: not sent, to keep your money'); }
+      if (ckP) lap('check');
       let pmiss = null;
       if (psP) {   /* 3.37.1: ParaSwap when its call, simulated, REALLY gives >= 0.3 % more for this very trade (see pswTx / pswReal) */
         const pz = await psP;
@@ -692,7 +758,7 @@ const BSC = (() => {
             ptx.gas = gl; pz.real = rl.out;
           } catch (e) { ptx = null; pmiss = String(e.message || e).slice(0, 90); }
           if (ptx) {
-            const out = { route: 'paraswap', venue: 'ParaSwap: ' + pz.how, out: pz.real.toString(), quoted: pz.out.toString(), min: pmin.toString(), dec: r.dec, tq: Date.now() - T0, own: est.toString(), ownVenue: r.venue };
+            lap('paraswap'); const out = { route: 'paraswap', venue: 'ParaSwap: ' + pz.how, out: pz.real.toString(), quoted: pz.out.toString(), min: pmin.toString(), dec: r.dec, tq: Date.now() - T0, tm: TM, own: est.toString(), ownVenue: r.venue };
             let n = await nP; held = n;
             /* a sell lets Augustus take exactly this amount (never an open-ended approval to a third-party router), right before it */
             if (!buy && al < amt) { out.approve = await signSend({ to: r.token, value: 0n, data: E.call('approve(address,uint256)', [AUG, amt]), gk: 'approve' }, key, me, n, gp); held = null; used = true; n = await nonceOf(me); held = n; }
@@ -705,6 +771,7 @@ const BSC = (() => {
           }
         }
       }
+      if (psP) lap('paraswap');
       const min = slip >= 1 ? 1n : est * BigInt(Math.round((1 - slip) * 10000)) / 10000n;
       const tx = build(r, o.side, amt, min > 0n ? min : 1n, me);
       if (buy && inTok) { const [have, fb] = await Promise.all([haveP, feeP]), fee = gp * BigInt(GAS[tx.gk]);
@@ -715,7 +782,7 @@ const BSC = (() => {
         const sim = await rpc('eth_estimateGas', [{ from: me, to: tx.to, value: '0x' + tx.value.toString(16), data: tx.data }]).then(g => ({ ok: true, gas: Number(BigInt(g)) }), e => ({ ok: false, err: String(e.message).slice(0, 160) }));
         return { sent: false, route: r.route, venue: r.venue, out: est.toString(), min: min.toString(), sim };
       }
-      const out = { route: r.route, venue: r.venue, out: est.toString(), min: min.toString(), dec: r.dec, tq: Date.now() - T0 };   /* 3.29.33: ms to the quote */
+      const out = { route: r.route, venue: r.venue, out: est.toString(), min: min.toString(), dec: r.dec, tq: Date.now() - T0, tm: TM };   /* 3.29.33: ms to the quote */
       if (pmiss) out.psw = 'ParaSwap not used: ' + pmiss;   /* 3.37.1 */
       let n = await nP; held = n;
       const atok = tx.ptok || r.token;   /* 3.34.0: a buy paid in a stablecoin approves that coin */
@@ -787,7 +854,7 @@ const BSC = (() => {
   }
   async function tradeS(o, key, me) {   /* {side, token, usd (buy) | pct (sell), base, slip, gwei, pg, live} -> trade()'s answer + {base, sym, steps, px, ...} */
     const base = low(o.base), sym = BST[base]; if (!sym) throw new Error('unknown currency for this trade');
-    const [r, px] = await Promise.all([route(o.token), bnbUsd().catch(() => null)]); if (!ROUTES.includes(r.route)) throw new Error(r.why || 'no BNB market for this coin');
+    const [rR, px] = await Promise.all([route(o.token), bnbUsd().catch(() => null)]), r = Object.assign({}, rR); if (!ROUTES.includes(r.route)) throw new Error(r.why || 'no BNB market for this coin');
     if (!(px > 0)) throw new Error('no BNB price right now: not sent, press once more');
     r.me = me;
     const buy = o.side === 'buy', wei = buy ? BigInt(Math.round(+o.usd * 1e6)) * 10n ** 12n : null, pW = BigInt(Math.round(px * 1e6)) * 10n ** 12n;
@@ -837,6 +904,45 @@ const BSC = (() => {
     let bin = 0, nb = 0;
     for (const h of ins) { const t = await rpc('eth_getTransactionByHash', [h]).catch(() => null); if (t && low(t.from) === low(me) && BigInt(t.value || 0) > 0n) { bin += Number(BigInt(t.value)) / 1e18; nb++; } }
     return { in: bin, nb, sells: 0 };
+  }
+  /* 3.43.10 (owner 1210: Strike said Bought 0.751 BNB, +84.7 %; the host said 1.392 BNB, ~0 %: his first buy of the coin, $291 USDC worth
+     ~0.64 BNB, went through the host's smart-wallet contract, sent by its relayer, so the panel never booked it). The coin's trades made
+     from your wallets anywhere else: the coin's Transfer logs to / from each wallet in [from, to]; a transaction is skipped when the
+     panel booked it (skip = its hashes) or, for a coin booked before 3.43.10 (mine), when your wallet sent it itself (those were the
+     panel's). The rest: the addresses whose coin moved the other way (not your wallets, not the coin itself, not a burn) are the market;
+     WBNB / USDT / USDC / USD1 that went into them (a buy) or came out of them (a sell) is the price; none = the BNB your wallet moved in
+     that block; none either = valued by the panel at the price now. A move with no market (your own wallets, a gift) is not a trade. */
+  async function outsideOf(token, mes, from, to, skip, own, mine) {
+    const T = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef', U = ['https://bsc-rpc.publicnode.com'], hx = v => '0x' + v.toString(16);
+    const tk = low(token), OWN = new Set([...(own || []), ...mes].map(low)), SK = new Set([...(skip || [])].map(low)), DEAD = new Set(['0x0000000000000000000000000000000000000000', '0x000000000000000000000000000000000000dead']);
+    const BASE = { [low(C.WBNB)]: 'bnb' }; for (const k of Object.keys(BST)) BASE[k] = 'usd';
+    const hs = new Map();
+    for (const me of mes) { const pad = '0x' + low(me).slice(2).padStart(64, '0');
+      for (let hi = to; hi >= from; hi -= 9000) { const lo = Math.max(from, hi - 8999);
+        const [a, b] = await Promise.all([rpc('eth_getLogs', [{ address: token, fromBlock: hx(lo), toBlock: hx(hi), topics: [T, null, pad] }], U), rpc('eth_getLogs', [{ address: token, fromBlock: hx(lo), toBlock: hx(hi), topics: [T, pad] }], U)]);
+        for (const l of [...(a || []), ...(b || [])]) { const h = low(l.transactionHash); if (!SK.has(h) && !hs.has(h)) hs.set(h, { me: low(me), block: parseInt(l.blockNumber, 16) }); } } }
+    const items = [];
+    for (const [h, o] of hs) {
+      const [tx, rc] = await Promise.all([rpc('eth_getTransactionByHash', [h], U), rpc('eth_getTransactionReceipt', [h], U)]).catch(() => [null, null]);
+      if (!tx || !rc) { items.push({ hash: h, retry: true }); continue; }
+      if (rc.status !== '0x1') { items.push({ hash: h, skip: 'failed' }); continue; }
+      if (mine && OWN.has(low(tx.from))) { items.push({ hash: h, skip: 'yours' }); continue; }
+      const D = new Map(), add = (m, k, v) => m.set(k, (m.get(k) || 0n) + v);
+      for (const l of rc.logs) if (low(l.address) === tk && l.topics[0] === T && l.topics.length === 3) { const f = '0x' + l.topics[1].slice(26), t = '0x' + l.topics[2].slice(26), v = BigInt(l.data); add(D, f, -v); add(D, t, v); }
+      const dW = D.get(o.me) || 0n; if (dW === 0n) { items.push({ hash: h, skip: 'no change' }); continue; }
+      const buy = dW > 0n, mk = [...D].filter(([k, v]) => v !== 0n && (v > 0n) !== buy && !OWN.has(k) && k !== tk && !DEAD.has(k)).map(x => x[0]);
+      if (!mk.length) { items.push({ hash: h, skip: 'transfer' }); continue; }
+      const M = new Set(mk); let wb = 0n, us = 0n;
+      for (const l of rc.logs) { const kind = BASE[low(l.address)]; if (!kind || l.topics[0] !== T || l.topics.length !== 3) continue;
+        const f = '0x' + l.topics[1].slice(26), t = '0x' + l.topics[2].slice(26), v = BigInt(l.data), d = (M.has(t) ? v : 0n) - (M.has(f) ? v : 0n);
+        if (kind === 'bnb') wb += d; else us += d; }
+      if (!buy) { wb = -wb; us = -us; }
+      let bnb = wb > 0n ? Number(wb) / 1e18 : 0, usd = us > 0n ? Number(us) / 1e18 : 0;
+      if (!bnb && !usd) { const m = await bnbMoved(h, o.me).catch(() => null); const mv = m && m.moved != null ? Number(BigInt(m.moved)) / 1e18 : 0;
+        if (buy && mv < 0) bnb = -mv; else if (!buy && mv > 0) bnb = mv; }
+      items.push({ hash: h, side: buy ? 'buy' : 'sell', raw: (buy ? dW : -dW).toString(), bnb: bnb || null, usd: usd || null, block: o.block, by: low(tx.from) });
+    }
+    return { to, items };
   }
   /* ---- 3.29.34 Sell dust (owner 1126: "300+ coins of dust on BNB, they must be sold"). Most of it is tokenized stocks and big coins
      (Ondo stocks, DOGE, ASTER...) with no four.meme / Flap / WBNB pool, so it is sold through ParaSwap (api.paraswap.io, free, finds a
@@ -1019,7 +1125,19 @@ const BSC = (() => {
     /* 3.29.37 (owner 1126 "pnl долго обновляется, не переходит в доллары"): a four.meme / Flap coin was valued at the price inside the
        venue lookup, which is kept 20 s, so the PnL moved every 20 s; its price is now read fresh on every poll (one call, beside the
        balance). The BNB price in $ (PancakeSwap WBNB -> USDT, kept 60 s) goes back too, so a click on the PnL shows dollars. */
-    warm(); const r = await route(token); r.me = me;
+    warm();
+    /* 3.42.5: the coin's venue not known yet (its first lookup, ~5 s on a roundabout market): the tokens held, the BNB balance (bg) and the
+       last price seen (up to 10 min) come back at once, marked partial; the panel shows the value as soon as the venue answers */
+    const a0 = low(token), rP = route(token); rP.catch(() => {});
+    const r0 = await Promise.race([rP, new Promise(z => setTimeout(() => z(null), 350))]);
+    if (!r0) {
+      const [raw, R, usd] = await Promise.all([balanceOf(a0, me), batch([ec(a0, E.call('decimals()', [])), ec(a0, E.call('totalSupply()', [])), ec(a0, E.call('symbol()', []))]), bnbUsd().catch(() => null)]);
+      const dec = R[0] ? Number(words(R[0])[0]) : 18, sup = R[1] ? words(R[1])[0] : 0n; let sym = '';
+      try { const w = String(R[2] || ''); if (w.length > 130) { const n = Number(BigInt('0x' + w.slice(66, 130))); sym = new TextDecoder().decode(E.hexToBytes('0x' + w.slice(130, 130 + n * 2))); } } catch (_) {}
+      const pl = PXL.get(a0), px = pl && Date.now() - pl.t < 600000 ? pl.px : 0, ui = Number(raw) / 10 ** dec;
+      return { token: a0, route: '', venue: '', sym, dec, raw: raw.toString(), ui, value_bnb: ui * px, mc_bnb: px * Number(sup) / 10 ** dec, price: px, usd, partial: true };
+    }
+    const r = Object.assign({}, r0); r.me = me;
     const fpx = r.route === 'four' ? rpc('eth_call', [{ to: C.HELPER, data: E.call('getTokenInfo(address)', [r.token]) }, 'latest']).then(h => { const w = words(h); return w.length >= 12 && w[1] !== 0n ? Number(w[3]) / 1e18 : 0; }).catch(() => 0)
       : r.route === 'flap' ? rpc('eth_call', [{ to: C.FLAP, data: E.call('getTokenV5(address)', [r.token]) }, 'latest']).then(h => { const w = words(h); return w.length >= 11 ? Number(w[3]) / 1e18 : 0; }).catch(() => 0) : Promise.resolve(0);
     const [raw, fresh, usd] = await Promise.all([balanceOf(r.token, me), fpx, bnbUsd().catch(() => null)]);
@@ -1037,6 +1155,68 @@ const BSC = (() => {
     return { token: r.token, route: r.route, venue: r.venue, why: r.why, sym: r.sym, dec: r.dec, raw: raw.toString(), ui, value_bnb: ui * px, mc_bnb: px * Number(r.supply) / 10 ** r.dec, price: px, usd };
   }
 
-  return { pswWatch, pswPrice, pswTx, PSWS, AUG, C, GAS, ROUTES, BST, rpc, batch, route, quote, quoteSafe, build, trade, tradeS, stRoute, stMoved, coinHops, stLeg, pathQuote, pathBuild, prep, prepAll, receipt, bnbMoved, position, balanceOf, bnb, sendRaw, allowance, buysOf, holdings, dustSell, ofPaths, ofQuote, OF, bnbUsd, bridgeQuote, bridgeSend };
+  /* ---------- 3.43.0 (owner 1208 "несколько bnb кошельков как на солане"): several BNB wallets ---------- */
+  const LRAW = new Map(), LBNB = new Map();   /* token|wallet -> {v, t}, wallet -> {v, t}: the last balance read, kept 60 s when a read fails (no flash of a smaller holding) */
+  async function balMany(token, M) {   /* one batch: the coin held by each address (null = unknown) */
+    const t = low(token), R = M.length ? await batch(M.map(m => ec(t, E.call('balanceOf(address)', [m])))).catch(() => M.map(() => null)) : [];
+    return M.map((m, i) => { const k = t + '|' + low(m), x = R[i]; if (typeof x === 'string' && x.length >= 66) { const v = words(x)[0] || 0n; LRAW.set(k, { v, t: Date.now() }); return v; }
+      const l = LRAW.get(k); return l && Date.now() - l.t < 60000 ? l.v : null; });
+  }
+  async function bnbMany(M) {   /* one batch: the BNB of each address in wei (null = unknown) */
+    const R = M.length ? await batch(M.map(m => ['eth_getBalance', [m, 'latest']])).catch(() => M.map(() => null)) : [];
+    return M.map((m, i) => { const x = R[i]; if (typeof x === 'string' && /^0x[0-9a-f]+$/i.test(x)) { const v = BigInt(x); LBNB.set(low(m), { v, t: Date.now() }); return v; }
+      const l = LBNB.get(low(m)); return l && Date.now() - l.t < 60000 ? l.v : null; });
+  }
+  /* 3.43.2: the BNB / coin of each address from the panel's last read when it is under `age` ms old (a split buy does not wait at the click) */
+  async function bnbKnown(M, age) { const t = Date.now(), C = M.map(m => LBNB.get(low(m))); return C.every(x => x && t - x.t < age) ? C.map(x => x.v) : bnbMany(M); }
+  async function balKnown(token, M, age) { const t = Date.now(), C = M.map(m => LRAW.get(low(token) + '|' + low(m))); return C.every(x => x && t - x.t < age) ? C.map(x => x.v) : balMany(token, M); }
+  async function positionMany(token, mes) {   /* the coin held by all the ticked wallets, valued at the one price position() reads for the first */
+    const M = (mes || []).filter(Boolean); if (M.length < 2) return position(token, M[0]);
+    const [p, O] = await Promise.all([position(token, M[0]), balMany(token, M.slice(1))]);
+    const r0 = BigInt(p.raw || '0'); LRAW.set(low(token) + '|' + low(M[0]), { v: r0, t: Date.now() });
+    const raws = [r0, ...O.map(v => v == null ? 0n : v)], tot = raws.reduce((x, v) => x + v, 0n), ui = Number(tot) / 10 ** (p.dec || 18);
+    return Object.assign(p, { raw: tot.toString(), ui, value_bnb: ui * (p.price || 0), raws: raws.map(String), miss: O.filter(v => v == null).length });
+  }
+  const META = new Map();
+  async function meta(token) {   /* {dec, sym} of a coin, kept */
+    const t = low(token), c = META.get(t); if (c) return c;
+    const R = await batch([ec(t, E.call('decimals()', [])), ec(t, E.call('symbol()', []))]); let sym = '';
+    try { const w = String(R[1] || ''); if (w.length > 130) { const n = Number(BigInt('0x' + w.slice(66, 130))); sym = new TextDecoder().decode(E.hexToBytes('0x' + w.slice(130, 130 + n * 2))); } } catch (_) {}
+    const x = { dec: R[0] ? Number(words(R[0])[0]) : 18, sym: sym.slice(0, 16) }; if (R[0]) META.set(t, x); return x;
+  }
+  const gasNow = () => gasPrice(0, 0);
+  /* Split / Consolidate between your own BNB wallets. A coin is first tried at your address by TokProbe (extension/pathq/TokProbe.sol, never
+     deployed: an eth_call state override puts its code at your address for that one read): it sends the amount and says what the receiver
+     really got. A coin that blocks transfers (four.meme before it lists), takes a tax on them or can not be checked is not moved. */
+  const TPC = '0x608060405234801561001057600080fd5b50600036606082808061002385826103bd565b925092509250600080846001600160a01b03166370a082318560405160240161005b91906001600160a01b0391909116815260200190565b6040516020818303038152906040529060e01b6020820180516001600160e01b03838183161783525050505060405161009491906103f9565b600060405180830381855afa9150503d80600081146100cf576040519150601f19603f3d011682016040523d82523d6000602084013e6100d4565b606091505b50915091508115806100e7575060208151105b1561012457600080604051602001610109929190918252602082015260400190565b60405160208183030381529060405295505050505050610396565b604080516001600160a01b038681166024830152604480830187905283518084039091018152606490920183526020820180516001600160e01b031663a9059cbb60e01b179052915160009283929089169161018091906103f9565b6000604051808303816000865af19150503d80600081146101bd576040519150601f19603f3d011682016040523d82523d6000602084013e6101c2565b606091505b50915091508115806101f2575060208151101580156101f25750808060200190518101906101f09190610428565b155b1561023157600080604051602001610214929190918252602082015260400190565b604051602081830303815290604052975050505050505050610396565b604080516001600160a01b0388811660248084019190915283518084039091018152604490920183526020820180516001600160e01b03166370a0823160e01b17905291516000928392908b169161028991906103f9565b600060405180830381855afa9150503d80600081146102c4576040519150601f19603f3d011682016040523d82523d6000602084013e6102c9565b606091505b50915091508115806102dc575060208151105b1561031d576000806040516020016102fe929190918252602082015260400190565b6040516020818303038152906040529950505050505050505050610396565b6000858060200190518101906103339190610428565b905060008280602001905181019061034b9190610428565b9050600182821161035d576000610367565b6103678383610441565b6040805160208101939093528201526060016040516020818303038152906040529b5050505050505050505050505b915050805190602001f35b80356001600160a01b03811681146103b857600080fd5b919050565b6000806000606084860312156103d257600080fd5b6103db846103a1565b92506103e9602085016103a1565b9150604084013590509250925092565b6000825160005b8181101561041a5760208186018101518583015201610400565b506000920191825250919050565b60006020828403121561043a57600080fd5b5051919050565b8181038181111561046257634e487b7160e01b600052601160045260246000fd5b9291505056fea2646970667358221220e60be094bb268a8c266f5f64a1cf9e3b9d11db07e24c62db27878353cd5e1bb364736f6c63430008180033';
+  async function tokProbe(token, me, to, raw) {
+    const res = await rpc('eth_call', [{ to: me, data: '0x' + E.call('f(address,address,uint256)', [low(token), low(to), raw]).slice(10) }, 'latest', { [me]: { code: TPC } }]).catch(() => null);
+    const w = words(res); if (w.length < 2 || w[0] !== 1n) return { ok: false };
+    return { ok: true, got: w[1] };
+  }
+  async function xfer(o, key, me) {   /* {to, wei | all} BNB, or {token, to, raw}; -> {hash, st, wei?} once it is in a block (25 s) */
+    const to = low(o.to); if (!/^0x[0-9a-f]{40}$/.test(to) || to === low(me)) throw new Error('bad receiver');
+    const gp = await gasPrice(0, 0); let tx, wei = null;
+    const allW = async () => BigInt(await rpc('eth_getBalance', [me, 'pending']).catch(() => rpc('eth_getBalance', [me, 'latest']))) - 21000n * gp;   /* 3.43.6 */
+    if (o.token) {
+      const raw = BigInt(o.raw); if (!(raw > 0n)) throw new Error('nothing to move');
+      const pr = await tokProbe(o.token, me, to, raw); if (!pr.ok) throw new Error('this coin can not be moved now (it blocks transfers or could not be checked): not sent');
+      if (pr.got * 1000n < raw * 999n) throw new Error('this coin takes ' + (Number((raw - pr.got) * 10000n / raw) / 100) + ' % on every transfer: not sent');
+      const data = E.call('transfer(address,uint256)', [to, raw]), g = await rpc('eth_estimateGas', [{ from: me, to: low(o.token), data }]).catch(e => { throw new Error('this coin can not be moved now (' + String(e.message || e).slice(0, 60) + ')'); });
+      tx = { to: low(o.token), value: 0n, data, gas: Math.ceil(Number(BigInt(g)) * 1.3) };
+    } else {
+      /* 3.43.6 (owner 1209: BNB Consolidate "0/1 transfers landed" right after the coin was moved): "all" read the balance at 'latest' from one
+         node, a block behind = the coin transfer's fee not taken off yet = value + fee over the balance. Now 'pending', and once more on that refusal */
+      wei = o.all ? await allW() : BigInt(o.wei); if (!(wei > 0n)) throw new Error('too little BNB to move');
+      tx = { to, value: wei, data: '0x', gas: 21000 };
+    }
+    const n = await nonceOf(me); let s; try { s = await signSend(tx, key, me, n, gp); } catch (e) {
+      if (!(o.all && /insufficient funds|gas \* price|exceeds balance/i.test(String(e && e.message)))) { nonceBack(me, n); throw e; }
+      await new Promise(z => setTimeout(z, 1500)); wei = await allW(); if (!(wei > 0n)) { nonceBack(me, n); throw new Error('too little BNB to move'); }
+      tx = Object.assign({}, tx, { value: wei }); try { s = await signSend(tx, key, me, n, gp); } catch (e2) { nonceBack(me, n); throw e2; }
+    }
+    const rc = await waitRc(s.hash); return { hash: s.hash, st: rc.st, wei: wei != null ? wei.toString() : null };
+  }
+  return { balMany, bnbMany, bnbKnown, balKnown, positionMany, meta, gasNow, tokProbe, xfer, PQ, pqParams, pswWatch, pswPrice, pswTx, PSWS, AUG, C, GAS, ROUTES, BST, rpc, batch, route, quote, quoteCall, quoteParse, quoteSafe, build, trade, tradeS, stRoute, stMoved, coinHops, stLeg, pathQuote, pathBuild, prep, prepAll, receipt, bnbMoved, position, balanceOf, bnb, sendRaw, allowance, buysOf, outsideOf, holdings, dustSell, ofPaths, ofQuote, OF, bnbUsd, bridgeQuote, bridgeSend };
 })();
 if (typeof module !== 'undefined') module.exports = BSC;

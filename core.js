@@ -12,7 +12,7 @@ const SOLX = (() => {
   const USDS = Object.assign({ Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: { sym: 'USDT', dec: 6 } }, SUSD);
   const baseOf = o => { const b = o && o.base; if (!b || b === WSOL) return WSOL; if (!SUSD[b]) throw new Error('unknown currency for this trade'); return b; };
   const A = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-  const CONF = { jupKey: '' };   /* a free key from portal.jup.ag lifts the shared per-IP limit of lite-api ("Too many requests") */
+  const CONF = { jupKey: '', soru: false, sndKey: '', rpc: '' };   /* a free key from portal.jup.ag lifts the shared per-IP limit of lite-api ("Too many requests") */
   const jbase = () => CONF.jupKey ? 'https://api.jup.ag' : 'https://lite-api.jup.ag';
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   /* Jupiter's free limits per IP (read from its x-ratelimit-* headers, 2026-11): /swap 5 per ~10 s, quotes 100. RL keeps what is left per
@@ -238,15 +238,24 @@ const SOLX = (() => {
      validator. A resend is skipped in those slots. The list = ALp2Gd... + the validators caught sandwiching your trades (sandwichOf,
      checked after each trade lands; 3.29.25: caught twice in 24 h, blocked for 6 h after the last catch, bg.js mevApply).
      Off: Settings, Speed and fees, Skip sandwich validators. */
-  const MEV = { on: true, seed: 'ALp2GdA1eJV8vZHMHazCtTxNXe3BLUSco9LDASgjDs8R', bad: new Set(['ALp2GdA1eJV8vZHMHazCtTxNXe3BLUSco9LDASgjDs8R']), lead: null, slot: 0, slotT: 0, slot2: 0, slot2T: 0, busy: false }, MEVH = new Map();
+  /* 3.43.9 (owner 1209 "меня мевнуло": his 2 SOL buy of EPLiVM...BBBB was #97 in slot 479578216, between bot Hs7SmKV7...'s 19.34 SOL buy
+     #96 and its sell #98; 100 % slippage -> ~33 % fewer tokens; that slot was Coinbase's). The bot made 538 sandwiches in 11 days and 90 %
+     of them land within 24 slots of a slot of one of three tiny validators (1.3 % by chance), from 6 slots before their slot to 1 after:
+     a trade sent while they make a slot or are next in line (Sender and the node hand it to the coming leaders) leaks to the bot. The
+     three make ~0.1 % of the slots. A send waits while a listed validator makes a slot from 1 back to 7 ahead (~0.5 % of the time, 2.6 s
+     on average, at most 5 s); the check after landing matches the coin's owner, not the fee payer (bots pay from a fresh wallet each time) */
+  const MEV_SEEDS = ['ALp2GdA1eJV8vZHMHazCtTxNXe3BLUSco9LDASgjDs8R', 'HnwMGBAw5PxaX56eSYc969MorEy2NzEMPLkmBkdnJmeq', 'HLXxkmjb47spcmbbKi3UCfZ2qmFY29t8MN562AEmh2Qh', '4aRPyjsqqFsf5488a9QAaHJLQJMGwoL5P6wRtLmroe2d'];
+  const MEV_BACK = 1, MEV_AHEAD = 7, MEV_CAP = 5000;
+  const MEV = { on: true, seed: MEV_SEEDS[0], seeds: new Set(MEV_SEEDS), bad: new Set(MEV_SEEDS), lead: null, slot: 0, slotT: 0, slot2: 0, slot2T: 0, busy: false }, MEVH = new Map();
   const mevSlot = s => { if (s > 0) { MEV.slot = s; MEV.slotT = Date.now(); } };
   const slotEst = () => { const n = Date.now(); if (MEV.slot && n - MEV.slotT < 5000) return MEV.slot + Math.floor((n - MEV.slotT) / 400); if (MEV.slot2 && n - MEV.slot2T < 15000) return MEV.slot2 + Math.floor((n - MEV.slot2T) / 400); return 0; };
   const leaderAt = s => { const L = MEV.lead; return L && s >= L.start && s < L.start + L.list.length ? L.list[s - L.start] : null; };
   /* 3.35.0 (owner 1205: "every trade must go at once, whatever the volume"): a send waits only for the known sandwich validator (the seed,
      0.1 % of slots). The validators this extension caught itself stay on the list (shown, sandwich check) but never hold a trade: on busy
      coins honest validators get caught by bots that buy before and sell after, and each hold cost up to 2.4 s */
-  const badIn = (s, n) => { if (!s) return null; for (let i = 0; i < n; i++) { const l = leaderAt(s + i); if (l && l === MEV.seed) return l; } return null; };
-  const mevBadNow = () => MEV.on ? badIn(slotEst(), 3) : null;   /* the slot now and the next two (a trade lands in 1-2 slots; the feed can be one behind) */
+  const badIn = (s, n) => { if (!s) return null; for (let i = 0; i < n; i++) { const l = leaderAt(s + i); if (l && MEV.seeds.has(l)) return l; } return null; };
+  const mevWin = () => { const e = slotEst(); return e ? badIn(e - MEV_BACK, MEV_BACK + MEV_AHEAD + 1) : null; };   /* 3.43.9: 1 slot back to 7 ahead (was the slot now + 2) */
+  const mevBadNow = () => MEV.on ? mevWin() : null;
   async function mevLeaders(url) {   /* the validators of the next ~13 minutes, one call; asked again when it runs short */
     const s0 = slotEst(), L = MEV.lead;
     if (MEV.busy || (L && s0 && s0 + 300 < L.start + L.list.length)) return;
@@ -259,30 +268,34 @@ const SOLX = (() => {
   async function mevWait() {
     if (!MEV.on || !MEV.bad.size || !MEV.lead) return null;
     const t0 = Date.now(); let who = null;
-    for (;;) { const b = badIn(slotEst(), 3); if (!b) break; who = b; if (Date.now() - t0 > 4000) break; await sleep(100); }
+    for (;;) { const b = mevWin(); if (!b) break; who = b; if (Date.now() - t0 > MEV_CAP) break; await sleep(100); }
     return who ? { ms: Date.now() - t0, who } : null;
   }
   const sigOf = tx64 => { try { const b = unb64(tx64); return b58e(b.slice(1, 65)); } catch (_) { return ''; } };
   async function mevGate(tx64) { const h = await mevWait(); if (h) { const g = sigOf(tx64); if (g) { MEVH.set(g, h); if (MEVH.size > 200) MEVH.delete(MEVH.keys().next().value); } } return h; }
-  /* after a trade landed: the same wallet traded this coin the same way right before it and the other way right after it, all in the slots
-     of one validator = a sandwich; that validator is returned (and goes on the list) */
+  /* after a trade landed: one owner (not your wallets, not the pool of your trade) traded this coin your way right before you and the other
+     way right after, both within a slot of yours, the second 80-125 % of the first = a sandwich. 3.43.9: matched by who owns the coin, not
+     by the fee payer (bots pay each side from a fresh wallet: the old check never saw them); also says which listed validator was near */
   async function sandwichOf(sig, mint, side, own, url) {
     const st = (((await rpc('getSignatureStatuses', [[sig], { searchTransactionHistory: true }], url, true)) || {}).value || [])[0], slot = st && st.slot; if (!slot) return null;
-    const lo = slot - (slot % 4), hi = lo + 3, near = s => !s.err && s.slot >= lo && s.slot <= hi;
-    const [B0, A0] = await Promise.all([rpc('getSignaturesForAddress', [mint, { before: sig, limit: 6 }], url), rpc('getSignaturesForAddress', [mint, { until: sig, limit: 300 }], url)]);
-    const B = (B0 || []).filter(near).slice(0, 4), Af = (A0 || []).filter(near).slice(-8);
+    const near = s => !s.err && Math.abs(s.slot - slot) <= 1;
+    const getT = g => rpc('getTransaction', [g, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 1 }], url).catch(() => null);
+    const [B0, A0, T0] = await Promise.all([rpc('getSignaturesForAddress', [mint, { before: sig, limit: 6 }], url), rpc('getSignaturesForAddress', [mint, { until: sig, limit: 1000 }], url), getT(sig)]);
+    const B = (B0 || []).filter(near).slice(0, 4), Af = (A0 || []).filter(near).slice(-6);
     if (!B.length || !Af.length) return null;
-    const who = async s => { const t = await rpc('getTransaction', [s.signature, { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 1 }], url).catch(() => null); if (!t || !t.meta) return null;
-      const payer = ((t.transaction.message.accountKeys || [])[0] || {}).pubkey; if (!payer || own.has(payer)) return null;
-      let d = 0n; for (const b of t.meta.postTokenBalances || []) if (b.mint === mint && b.owner === payer) d += BigInt(b.uiTokenAmount.amount);
-      for (const b of t.meta.preTokenBalances || []) if (b.mint === mint && b.owner === payer) d -= BigInt(b.uiTokenAmount.amount);
-      return d === 0n ? null : { payer, buy: d > 0n }; };
-    const ours = side === 'buy', pre = (await Promise.all(B.map(who))).filter(x => x && x.buy === ours);
-    if (!pre.length) return null;
-    const post = (await Promise.all(Af.map(who))).filter(x => x && x.buy !== ours);
-    const hit = pre.find(p => post.some(q => q.payer === p.payer)); if (!hit) return null;
-    const [leader] = (await rpc('getSlotLeaders', [slot, 1], url, true)) || []; if (!leader) return null;
-    return { leader, attacker: hit.payer, slot };
+    const deltas = t => { const d = new Map();
+      for (const b of t.meta.postTokenBalances || []) if (b.mint === mint && b.owner) d.set(b.owner, (d.get(b.owner) || 0n) + BigInt(b.uiTokenAmount.amount));
+      for (const b of t.meta.preTokenBalances || []) if (b.mint === mint && b.owner) d.set(b.owner, (d.get(b.owner) || 0n) - BigInt(b.uiTokenAmount.amount));
+      return d; };
+    const skip = new Set([...own, ...(T0 && T0.meta ? deltas(T0).keys() : [])]);   /* the pool / curve moved the coin in your trade too */
+    const who = async s => { const t = await getT(s.signature); if (!t || !t.meta) return []; const o = []; for (const [k, d] of deltas(t)) if (d !== 0n && !skip.has(k)) o.push({ k, d }); return o; };
+    const ours = side === 'buy', ab = x => x < 0n ? -x : x;
+    const pre = (await Promise.all(B.map(who))).flat().filter(x => (x.d > 0n) === ours); if (!pre.length) return null;
+    const post = (await Promise.all(Af.map(who))).flat().filter(x => (x.d > 0n) !== ours);
+    const hit = pre.find(p => post.some(q => q.k === p.k && ab(q.d) * 100n >= ab(p.d) * 80n && ab(q.d) * 100n <= ab(p.d) * 125n)); if (!hit) return null;
+    const L = (await rpc('getSlotLeaders', [slot - MEV_BACK, MEV_BACK + MEV_AHEAD + 1], url, true).catch(() => null)) || [];
+    const leader = L[MEV_BACK]; if (!leader) return null;
+    return { leader, attacker: hit.k, slot, listed: L.find(v => MEV.seeds.has(v)) || null };
   }
   async function sendAll(tx64, url) {   /* the same signed transaction to Jito and to the node at once: ok when either took it */
     await mevGate(tx64);
@@ -350,7 +363,7 @@ const SOLX = (() => {
     /* 3.29.8 (owner 1123 lost ~0.89 SOL: jackat -> JACKET -> SOL in one transaction, the 40-account second leg went through a tiny Meteora pool,
        0.038 SOL where the free route gave 0.926): the one-transaction route more than 5 % under the free one -> two transactions */
     const fr = await fullP; if (fr.e && fr.e.jlim) throw fr.e; const full = fr.q || null;
-    if (ok && full && BigInt(ok.q2.outAmount) * 100n < BigInt(full.outAmount) * 95n) { const e = new Error('TWOTX'); e.two = true; e.q1 = null; throw e;   /* 3.29.9: step 1 quoted again with no account limit (the squeezed one gave ~52 % on a buy) */ }
+    if (ok && full && BigInt(ok.q2.outAmount) * 100n < BigInt(full.outAmount) * 95n) { const e = new Error('TWOTX'); e.two = true; e.q1 = null; e.qm = qm; throw e;   /* 3.29.9: step 1 quoted again with no account limit (the squeezed one gave ~52 % on a buy) */ }
     if (ok) {
       const { q1, q2, b } = ok;
       /* what trade() reads: in = SOL / tokens actually turned into the coin / SOL, out = what the second leg gives, impacts added up */
@@ -359,7 +372,7 @@ const SOLX = (() => {
       return { q, msg: b.msg, tip: b.tip, t: Date.now() };
     }
     const hard = built.find(r => r.e && !SIZE.test(String(r.e.message))), last = (hard || built[0] || {}).e;
-    if (!hard && last && !soft) { const e = new Error('TWOTX'); e.two = true; e.q1 = null; throw e; }   /* trade() goes in two steps, with this first leg */
+    if (!hard && last && !soft) { const e = new Error('TWOTX'); e.two = true; e.q1 = null; e.qm = qm; throw e; }   /* trade() goes in two steps, with this first leg */
     throw last || new Error('no route');
   }
   async function fitSmaller(side, B, m, x, slipBps, pub, o, url, soft) {
@@ -368,12 +381,25 @@ const SOLX = (() => {
     const R = (await Promise.all([40, 30, 22].map(c => one(c).catch(() => null)))).filter(Boolean);
     return R.length ? R.reduce((a, b) => BigInt(b.q.outAmount) > BigInt(a.q.outAmount) ? b : a) : null;
   }
+  const PTK = new Map();
+  async function pairTok(m, soft) {   /* 3.39.3: the token a coin is paired with = the input of the last hop of Jupiter's SOL -> coin route */
+    const c = PTK.get(m); if (c && Date.now() - c.t < 600000) return c.v;
+    const q = await quote(WSOL, m, '20000000', 2000, 64, soft), L = (q.routePlan || []).map(r => r.swapInfo || {}).filter(z => z.outputMint === m);
+    const v = L.length && L[L.length - 1].inputMint ? L[L.length - 1].inputMint : WSOL; PTK.set(m, { v, t: Date.now() }); if (PTK.size > 500) PTK.clear(); return v;
+  }
   async function jupMake(side, m, x, o, pub, url, soft, qm) {   /* x = lamports in (buy) or tokens in (sell) -> {q, msg | raw, tip, t}; qm: the coin's quote token */
     const slipBps = sbps(o);
     /* 3.33.0: B = what the buy spends / the sell gives (SOL, USDC or USD1; x of a buy is then in its units). vq = the coin's quote token is a
        step of its own: never SOL in a dollar trade (Jupiter's direct route goes through SOL by itself), never the dollar coin itself */
     const B = baseOf(o), vq = !!qm && qm !== WSOL && qm !== B, nk = B === WSOL ? m : m + '|' + B;
     if (vq && NOQ.get(nk) > Date.now() - 60000) return viaQuote(side, m, x, slipBps, qm, o, pub, url, soft);   /* known: no direct route */
+    /* 3.39.3 (owner 1206: "no USDC route for this coin yet" on a LaunchLab coin paired with FRONTIER): Jupiter routes SOL -> FRONTIER -> coin
+       but not USDC -> SOL -> FRONTIER -> coin (3 steps). A dollar trade with no direct route takes the coin's own pair token as the step
+       (read from the SOL route's last hop): USDC -> FRONTIER, then FRONTIER -> coin, in one transaction when it fits (the second leg spends
+       exactly what the first gave), else two; the same 95 %-of-the-free-route check as every quote-coin route. A coin paired with SOL: SOL is the step */
+    const viaSol = async () => { const pt = await pairTok(m, soft); if (pt === B) throw new Error('no ' + SUSD[B].sym + ' route for this coin yet: buy or sell it in SOL');
+      return viaQuote(side, m, x, slipBps, pt, o, pub, url, soft).catch(e => { if (NOROUTE.test(String(e && e.message))) throw new Error('no ' + SUSD[B].sym + ' route for this coin yet: buy or sell it in SOL'); throw e; }); };
+    if (!vq && B !== WSOL && NOQ.get(nk) > Date.now() - 60000) return viaSol();
     /* a brand-new coin (seen 1116: a pump.fun curve quoted in another token) is quoted by Jupiter a few seconds before its swap builder
        knows the coin's token program ("Missing token program for <mint>"): a trade asks again for up to ~4 s instead of failing */
     /* 3.29.10 (route gate 1123: a direct buy gave 6 % fewer tokens than going through the coin's quote token): for such coins the two-leg
@@ -383,7 +409,7 @@ const SOLX = (() => {
     for (let i = 0; ; i++) {
       let q;
       try { q = side === 'buy' ? await quote(B, m, String(x), slipBps, undefined, soft) : await quote(m, B, String(x), slipBps, undefined, soft); }
-      catch (e) { if (B !== WSOL && NOROUTE.test(String(e.message)) && !vq) throw new Error('no ' + SUSD[B].sym + ' route for this coin yet: buy or sell it in SOL'); if (!(vq && NOROUTE.test(String(e.message)))) throw e; NOQ.set(nk, Date.now()); if (NOQ.size > 500) NOQ.clear(); return viaQuote(side, m, x, slipBps, qm, o, pub, url, soft); }
+      catch (e) { if (B !== WSOL && NOROUTE.test(String(e.message)) && !vq) { NOQ.set(nk, Date.now()); if (NOQ.size > 500) NOQ.clear(); return viaSol(); } if (!(vq && NOROUTE.test(String(e.message)))) throw e; NOQ.set(nk, Date.now()); if (NOQ.size > 500) NOQ.clear(); return viaQuote(side, m, x, slipBps, qm, o, pub, url, soft); }
       /* 3.29.6 (owner 1123, a USD-quoted pump.fun coin: "price impact 93 % is too high" on a $70 sell): the direct route went through a dead
          pool. Over 5 % impact: the route through the coin's quote token is tried too and the one that gives more wins; none in one
          transaction and the direct one is unusable -> two steps */
@@ -498,13 +524,16 @@ const SOLX = (() => {
     let ready = P && (P.msg || P.raw) && Date.now() - P.t < PREP_MS ? P : null;
     if (!ready && P && P.p) { try { const r = await P.p; if (Date.now() - r.t < PREP_MS) ready = r; } catch (_) {} }   /* still being built: wait for it */
     if (ready && USED.has(ready)) ready = null; if (ready) USED.add(ready);
-    const [b, have] = await Promise.all([ready || jupMake(o.side, m, x, oo, pub, url, false, st && st.curve && st.curve.quote).catch(e => { if (e && e.two) return { two: true, q1: e.q1 }; if (qc && NOJUP.test(String(e && e.message))) return { qc: true }; throw e; }),
+    const [b, have] = await Promise.all([ready || jupMake(o.side, m, x, oo, pub, url, false, st && st.curve && st.curve.quote).catch(e => { if (e && e.two) return { two: true, q1: e.q1, qm: e.qm }; if (qc && NOJUP.test(String(e && e.message))) return { qc: true }; throw e; }),
       o.side === 'buy' && o.live !== false ? (o.have != null ? o.have : (balance(pub, url).catch(() => {}), null)) : null]);   /* 3.12.2: no balance round trip on the click (an unknown balance skips the pre-check; the chain refuses a short wallet anyway) */
+    let topped = null;
     { const ns = stab ? 0 : sol;   /* 3.33.0: a dollar buy needs SOL only for its fees */
-      if (have != null && have / 1e9 < ns + tip + prio + FEE_RESERVE) throw new Error('not enough SOL' + (stab ? ' for the fees' : '') + ': the wallet has ' + (have / 1e9).toFixed(4) + ', this needs about ' + (ns + tip + prio + FEE_RESERVE).toFixed(4)); }
+      /* 3.40.1 (owner 1206: "not enough SOL for the fees" on a USDC buy; chose: Strike swaps a little USDC into SOL first) */
+      if (stab && o.live !== false && have != null && have / 1e9 < ns + tip + prio + FEE_RESERVE) topped = await topUp(o, B, ns + (b.two ? 2 : 1) * (tip + prio) + FEE_RESERVE, have, o.side === 'buy' ? x : 0n, seed, pub, url);
+      else if (have != null && have / 1e9 < ns + tip + prio + FEE_RESERVE) throw new Error('not enough SOL' + (stab ? ' for the fees' : '') + ': the wallet has ' + (have / 1e9).toFixed(4) + ', this needs about ' + (ns + tip + prio + FEE_RESERVE).toFixed(4)); }
     lap.route = Date.now() - t0 - lap.st;
     if (b.qc) { QCN.set(m, Date.now()); if (QCN.size > 500) QCN.clear(); return qcTrade(oo, st, x, seed, pub, url, t0); }
-    if (b.two) return twoStep(o.side, m, x, Math.round(slip * 100), st.curve.quote, oo, seed, pub, url, t0, b.q1);
+    if (b.two) return twoStep(o.side, m, x, Math.round(slip * 100), b.qm || st.curve.quote, oo, seed, pub, url, t0, b.q1).then(r => topped ? Object.assign(r, { topup: topped }) : r);
     let imp = (+b.q.priceImpactPct || 0) * 100;
     { const out = +b.q.outAmount, v = o.side === 'sell' ? oo._spot : (out > 0 ? spotSol(st, BigInt(b.q.outAmount)) : null);   /* 3.29.6: ours when we know the price */
       const so = out > 0 ? toSol(out) : null, own = o.side === 'sell' ? (v > 0 && so > 0 ? (1 - so / v) * 100 : null) : (v > 0 && sol > 0 ? (1 - v / sol) * 100 : null);
@@ -526,12 +555,32 @@ const SOLX = (() => {
     const res = { ok: true, side: o.side, mint: m, sig, amt: o.side === 'sell' ? String(x) : undefined, impact: +imp.toFixed(2), tip: b.tip / 1e9, prio, pre: !!ready, miss: ready ? '' : miss, lap, fast: !!b.msg, route: (b.q.routePlan || []).map(r => (r.swapInfo || {}).label), tx64 };
     if (st && st.supply > 0n && bDiv > 0) { const qi = +b.q.inAmount, qo = +b.q.outAmount; const px = o.side === 'sell' ? qo / qi : qi / qo; if (px > 0 && isFinite(px)) { res.mc0 = px * Number(st.supply) / bDiv; res.sup = st.supply.toString(); res.mcq = true; } }
     if (stab) { res.base = B; res.sym = bsym; if (o.side === 'buy') res.usd = +o.usd; }
+    if (topped) res.topup = topped;
     if (o.live === false) {
       const v = ((await rpc('simulateTransaction', [tx64, { encoding: 'base64', sigVerify: true, commitment: 'processed' }], url)) || {}).value || {};
       Object.assign(res, { sent: false, sim_err: v.err || null, cu: v.unitsConsumed });
     } else { res.sending = b.msg ? sendFast(tx64, url, b.tip >= 5000 ? b.tip : 0) : sendAll(tx64, url); res.via = []; res.sent = true; }   /* 3.11.11: on the wire now; the nodes' answers are not waited for */
     if (st && !st.live) ST.delete(m + '|' + pub);
     res.ms = Date.now() - t0; return res;
+  }
+  /* 3.40.1: the wallet has too little SOL for a dollar trade's fees and the new accounts' rent -> $1-3 of the dollar coin (never what this
+     buy spends) is swapped into SOL in a small transaction of its own (low fee, no tip race), the trade goes when it has landed. A wallet
+     that cannot pay even that transaction (a fee + a wSOL account for a moment + staying rent-exempt) or has no spare dollars: told plainly */
+  const TOPUP_MIN = 0.0033;
+  async function topUp(o, B, needSol, have, keepRaw, seed, pub, url) {
+    const sym = SUSD[B].sym, dec = SUSD[B].dec, hs = (have / 1e9).toFixed(4), head = 'not enough SOL for the fees: the wallet has ' + hs + ', this needs about ' + needSol.toFixed(4);
+    if (have / 1e9 < TOPUP_MIN) throw new Error('not enough SOL for the fees: the wallet has ' + hs + ' SOL, too little even to swap ' + sym + ' into SOL. Send 0.01 SOL to it');
+    if (!(PX.v > 0)) await solUsd().catch(() => {}); if (!(PX.v > 0)) throw new Error(head + ' (no SOL price to swap ' + sym + ' for it)');
+    const usd = Math.min(3, Math.max(1, (needSol - have / 1e9) * PX.v * 1.5 + 0.25)), raw = BigInt(Math.ceil(usd * 10 ** dec)), hb = o.haveB != null ? BigInt(o.haveB) : await quoteHeld(pub, B, url).catch(() => null);   /* not known in the last minute: read it */
+    if (hb == null || hb - keepRaw < raw) throw new Error(head + '; no spare ' + sym + ' to swap ($' + usd.toFixed(2) + ' besides this buy): send 0.01 SOL');
+    const q = await quote(B, WSOL, raw.toString(), 100), b = await jupIx(q, pub, { tip: 0.0002, prio: 0.00005 }, url, false);
+    const sg = await sign(seed, b.msg), sig = b58e(sg); await sendFast(b64(cat(Uint8Array.of(1), sg, b.msg)), url, b.tip >= 5000 ? b.tip : 0);
+    for (let i = 0; i < 80; i++) {   /* up to ~16 s */
+      await sleep(200); const s = await txStatus(sig, url).catch(() => ({ st: 'pending' }));
+      if (s.st === 'failed') throw new Error('the ' + sym + ' -> SOL swap for the fees failed (' + JSON.stringify(s.err).slice(0, 50) + '): nothing bought');
+      if (s.st === 'confirmed' || s.st === 'finalized') return { usd: +(Number(raw) / 10 ** dec).toFixed(2), sym, sol: +(Number(q.outAmount) / 1e9).toFixed(4), sig };
+    }
+    throw new Error('the ' + sym + ' -> SOL swap for the fees did not land in 16 s: nothing bought, try again');
   }
   async function nativeTrade(o, st, seed, pub, url, t0, tip) {
     const pre = Date.now() - st.t > 30;   /* the coin's state was already here when you clicked */
@@ -615,7 +664,7 @@ const SOLX = (() => {
           out = buyOut(c, fee, spend); if (out <= 0n) throw new Error('the curve has no tokens left');
           const ix = { prog: PUMP, keys, data: cat(D_BUY, le(spend, 8), le(out * (10000n - slip) / 10000n, 8), Uint8Array.of(0)) };
           const j = await jupLeg(q1, pub, false);
-          const cu = Math.min(1400000, (+j.computeUnitLimit || 300000) + CU_T.buy + (mkbb ? 25000 : 0) + 2000 + uq());
+          const jl = +j.computeUnitLimit, cu = Math.min(1400000, (jl > 0 && jl < 1400000 ? jl : 400000) + CU_T.buy + (mkbb ? 25000 : 0) + 2000 + uq());   /* 3.43.4: 1.4M = not simulated */
           msg = await make(j, mkbb ? [mkAta(mkbb, bb, qm, qp)] : [], null, [mkAta(pub, st.ata, st.mint, st.prog), ix], cu);
           q = { inAmount: String(x), outAmount: String(out), routePlan: q1.routePlan || [], got }; break;
         } catch (e) { if (e.vet) throw e; err = e; if (!SIZE.test(String(e.message))) break; }
@@ -713,7 +762,7 @@ const SOLX = (() => {
       if (rate > 0 && base > 0 && +q1.outAmount > 0) imp1 = Math.max(0, (1 - Number(q1.outAmount) * rate / base) * 100); else if (side === 'sell') imp1 = 0; }
     if (imp1 > MAX_IMPACT) throw new Error('price impact ' + imp1.toFixed(0) + ' % is too high');
     const [[mi], b1] = await Promise.all([accs([qm], url), jupIx(q1, pub, o, url, false)]); if (!mi || !TOKEN_PROGS.includes(mi.owner)) throw new Error('quote coin not found');
-    const qa = await ata(pub, mi.owner, qm), held = async () => { const [a] = await accs([qa], url); return a && a.data.length >= 72 ? u64(a.data, 64) : 0n; };
+    const qa = await ata(pub, mi.owner, qm), held = qm === WSOL ? async () => BigInt(await balance(pub, url)) : async () => { const [a] = await accs([qa], url); return a && a.data.length >= 72 ? u64(a.data, 64) : 0n; };   /* 3.39.3 */
     const [before, sg1] = await Promise.all([held(), sign(seed, b1.msg)]), tx1 = b64(cat(Uint8Array.of(1), sg1, b1.msg)), sig1 = b58e(sg1);
     if (o.live === false) {   /* test mode: only the first step can be simulated (the second spends what it gives) */
       const v = ((await rpc('simulateTransaction', [tx1, { encoding: 'base64', sigVerify: true, commitment: 'processed' }], url)) || {}).value || {};
@@ -723,14 +772,16 @@ const SOLX = (() => {
     /* 3.9.9: step 2 is built now, for what step 1 is quoted to give, while step 1 lands; it goes the moment the coins arrive when they
        are that amount up to 1 % more (else it is built again for exactly what arrived). The balance is read every 150 ms. */
     const leg2 = n => side === 'buy' ? quote(qm, m, n.toString(), slipBps) : quote(qm, B, n.toString(), slipBps);
-    const pre = (async () => { const amt = BigInt(q1.outAmount), q2 = await leg2(amt), b2 = await jupIx(q2, pub, o, url, false), sg = await sign(seed, b2.msg);
+    const pre = qm === WSOL ? Promise.resolve(null) : (async () => { const amt = BigInt(q1.outAmount), q2 = await leg2(amt), b2 = await jupIx(q2, pub, o, url, false), sg = await sign(seed, b2.msg);
       return { amt, q2, msg2: b2.msg, tip2: b2.tip, tx64: b64(cat(Uint8Array.of(1), sg, b2.msg)), sig: b58e(sg) }; })().catch(() => null);
     let got = 0n;
     for (let i = 0; i < 160 && got <= 0n; i++) {   /* up to ~24 s */
       await sleep(150);
       got = (await held().catch(() => before)) - before;
-      if (got <= 0n && i % 6 === 5) { const s = await txStatus(sig1, url).catch(() => ({ st: 'pending' })); if (s.st === 'failed') throw new Error('step 1 of 2 failed (' + JSON.stringify(s.err).slice(0, 60) + '): nothing was swapped'); }
+      if (got <= 0n && i % 6 === 5) { const s = await txStatus(sig1, url).catch(() => ({ st: 'pending' })); if (s.st === 'failed') throw new Error('step 1 of 2 failed (' + JSON.stringify(s.err).slice(0, 60) + '): nothing was swapped');
+        if (qm === WSOL && (s.st === 'confirmed' || s.st === 'finalized') && got <= 0n) got = BigInt(q1.otherAmountThreshold || 0); }   /* landed, another trade hid it in the balance: its sure minimum */
     }
+    if (qm === WSOL && got > BigInt(q1.outAmount)) got = BigInt(q1.outAmount);   /* never more SOL than step 1 gave */
     if (got <= 0n) throw new Error('step 1 of 2 did not land in time: check the wallet for the quote coin');
     try {
       const P2 = await pre;
@@ -748,7 +799,7 @@ const SOLX = (() => {
       const via = msg2 ? await sendFast(tx64, url, tip2 >= 5000 ? tip2 : 0) : await sendAll(tx64, url);
       return Object.assign({ ok: true, side, mint: m, sig, sig1, steps: 2, sent: true, via, tx64, impact: +(imp1 + (+q2.priceImpactPct || 0) * 100).toFixed(2), tip: tip2 / 1e9, tip1: b1.tip / 1e9, prio: o.prio,
         fast: !!msg2, route: [...(q1.routePlan || []), ...(q2.routePlan || [])].map(r => (r.swapInfo || {}).label), ms: Date.now() - t0 }, bx);
-    } catch (e) { throw new Error('step 2 of 2 failed: ' + String(e.message || e).slice(0, 80) + '. The quote coin from step 1 is in your wallet'); }
+    } catch (e) { throw new Error('step 2 of 2 failed: ' + String(e.message || e).slice(0, 80) + '. The ' + (qm === WSOL ? 'SOL' : 'quote coin') + ' from step 1 is in your wallet'); }
   }
   async function txStatus(sig, url) {
     const r = await rpc('getSignatureStatuses', [[sig], { searchTransactionHistory: false }], url); const v = ((r || {}).value || [null])[0];
@@ -926,23 +977,20 @@ const SOLX = (() => {
     '5vPNE6VFyXmCmzmWotdxmRk57LEWiXxuAfZL3hKbi2LH', 'ECDrSz47nXihe5kyK4oWEePPsPi9qz6u5d6Fa2sDj3uM']);   /* Axiom's fee wallets (seen in its FLASHX trades, 2026-11) */
   const PUMP = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P', PFEE = 'pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ', ATAP = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
   const SYS = '11111111111111111111111111111111', CBP = 'ComputeBudget111111111111111111111111111111', TOKEN = TOKEN_PROGS[0];
-  const SENDER = 'https://sender.helius-rpc.com/fast';
-  /* 3.12.2 (1119: the owner's ISP route to Cloudflare = 200 ms + packet loss, the global Sender and Helius RPC sit behind it): Helius'
-     regional Senders in Frankfurt / Amsterdam answer directly (~90 ms, no loss); plain http is how Helius serves the regional ones */
-  let SENDERS_NEAR = ['http://fra-sender.helius-rpc.com/fast', 'http://ams-sender.helius-rpc.com/fast'];
-  /* 3.20.5 (owner: "faster, 1000 users"): users are everywhere, not only near Frankfurt. Every 10 min the worker times a ping to each of
-     Helius' regional Senders (a warm second ping, so the handshake is not counted) and sends to the two nearest + the global one.
-     They answer CORS for any origin, so no new permission is needed */
-  const SREG = ['slc', 'ewr', 'lon', 'fra', 'ams', 'sg', 'tyo'].map(r => 'http://' + r + '-sender.helius-rpc.com/fast');
-  let pickT = 0, SNEAR_MS = null;
-  try { chrome.storage.local.get({ sndNear: null }).then(o => { if (Array.isArray(o.sndNear) && o.sndNear.length === 2 && o.sndNear.every(u => SREG.includes(u))) SENDERS_NEAR = o.sndNear; }).catch(() => {}); } catch (_) {}
-  async function pickSenders(force) {
-    if (!force && Date.now() - pickT < 600000) return SNEAR_MS; pickT = Date.now();
-    const t = async u => { const p = u.replace('/fast', '/ping'); try { await fetch(p, { mode: 'no-cors', cache: 'no-store' }); const t0 = performance.now(); await fetch(p, { mode: 'no-cors', cache: 'no-store' }); return [performance.now() - t0, u]; } catch (_) { return [1e9, u]; } };
-    const r = (await Promise.all(SREG.map(t))).filter(x => x[0] < 1e9).sort((a, b) => a[0] - b[0]);
-    if (r.length >= 2) { SENDERS_NEAR = [r[0][1], r[1][1]]; SNEAR_MS = r.map(x => [new URL(x[1]).host.split('-')[0], Math.round(x[0])]); try { chrome.storage.local.set({ sndNear: SENDERS_NEAR, sndMs: SNEAR_MS }); } catch (_) {} }
-    return SNEAR_MS;
-  }
+  /* 3.41.0 (1207, owner: "Soru is still slow, even slower than P3"): Helius closed its old keyless Sender addresses (sender.helius-rpc.com
+     and the 7 regional ones): every send gets 403 "Regional Sender endpoints are closed to new users" (measured 1207 from the owner's PC,
+     with his own wallet as the payer, and from the VPS). Since then every Solana trade went only through your node, the tip bought nothing,
+     and Soru sent each trade to 8 closed doors. Sender is now Helius' Gatekeeper (one address, the nearest edge, no Cloudflare) with a
+     Helius API key: the one in your own RPC address when it is a Helius one (...helius-rpc.com/?api-key=...), or the key in Settings.
+     No key = no Sender: then no tip is paid at all (it would buy nothing). */
+  const GATE = 'https://beta.helius-rpc.com/fast';
+  const keyOf = url => { try { const u = new URL(url || ''); return /(^|\.)helius-rpc\.com$/.test(u.hostname) ? (u.searchParams.get('api-key') || '').trim() : ''; } catch (_) { return ''; } };
+  const gateKey = url => [CONF.sndKey, keyOf(url), keyOf(CONF.rpc)].find(k => /^[A-Za-z0-9-]{8,80}$/.test(k || '')) || '';
+  const gateOf = url => { const k = gateKey(url); return k ? GATE + '?api-key=' + k : ''; };
+  /* Sender takes 5 sendTransaction a second per Helius project (until 3 SOL of Sender tips in 7 days, Helius docs 1207): a click always
+     goes; a re-send of a landing trade only while 2 of the 5 are left for clicks */
+  const GQ = [];
+  const gateRoom = keep => { const n = Date.now(); while (GQ.length && n - GQ[0] > 1000) GQ.shift(); return GQ.length < 5 - keep; };
   const HTIP = ['4ACfpUFoaSD9bfPdeu6DBt89gB6ENTeHBXCAi87NhDEE', 'D2L6yPZ2FmmmTKPgzaMKdhu6EWZcTpLy1Vhx8uvZe7NZ', '9bnz4RShgq1hAnLnZbP8kbgBg1kEmcJBYQq3gQbmnSta',
     '5VY91ws6B2hMmBFRsXkoAAdsPHBJwRfBht4DXox3xkwn', '2nyhqdwKcJZR2vcqCyrYsaPVdAnFoJjiksCXJ7hfEYgD', '2q5pghRs6arqVjRvT5gfgWfWcHWmw1ZuCzphgd5KfWGJ',
     'wyvPkWjVZz1M8fHQnMMCDTQDbkManefNNhweYk5WkcF', '3KCKozbAaF75qEU33jtzozcJ29yJuaLJTy2jFdzUY8bT', '4vieeGHPYPG2MmyPRcYjdiDmmhN3ww7hsFNap8pVN3Ey',
@@ -974,7 +1022,15 @@ const SOLX = (() => {
      trade paid the floor (1,000,000 micro-lamports per unit = 0.0001-0.0004 SOL) whatever the preset said; a coin not measured yet did the
      same. Now the priority fee is eased down only on a fresh measurement of the coin's own pool (Jupiter: the route's first pool); without
      one the preset is paid, as the comment above always promised. */
-  function smart(o, hot, cu, tipL, prio, url) {   /* tipL in lamports, prio in SOL (the preset's, already capped) -> the same units */
+  /* 3.39.0 Soru: never eased down; raised (up to these caps) when the network asks more: the tip to 2x the 99th percentile of the tips
+     that landed lately, the priority fee to 2x the 90th percentile of what landed on this coin's curve / pool */
+  const SORU_TIP_MAX = 0.005, SORU_PRIO_MAX = 0.005;
+  function smart(o, hot, cu, tipL, prio, url) { const r = smart0(o, hot, cu, tipL, prio, url); if (!gateOf(url)) r.tip = 0; return r; }   /* 3.41.0: no Sender, no tip */
+  function smart0(o, hot, cu, tipL, prio, url) {   /* tipL in lamports, prio in SOL (the preset's, already capped) -> the same units */
+    if (o.soru) { const a = hot && FEE.acct.get(hot), known = !!(a && a.p > 0 && Date.now() - a.t < 60000);
+      const p2 = known ? Math.max(prio, Math.min(SORU_PRIO_MAX, Math.max(PRIO_FLOOR, 2 * a.p) * cu / 1e15)) : prio;
+      const t2 = FEE.tip > 0 && Date.now() - FEE.tipAt < 120000 ? Math.max(tipL, Math.min(Math.round(SORU_TIP_MAX * 1e9), Math.round(2 * FEE.tip * 1e9))) : tipL;
+      feeRefresh(hot, url).catch(() => {}); return { tip: t2, prio: p2 }; }
     if (!o.auto || o.auto === 'off') return { tip: tipL, prio };
     const a = hot && FEE.acct.get(hot), known = !!(a && a.p > 0 && Date.now() - a.t < 60000), mu = known ? Math.max(PRIO_FLOOR, 2 * a.p) : 0;
     const p2 = known ? Math.min(prio, mu * cu / 1e15) : prio;
@@ -1094,7 +1150,7 @@ const SOLX = (() => {
   }
   blockhash.refresh = url => BH.p || (BH.p = rpc('getLatestBlockhash', [{ commitment: 'confirmed' }], url).then(r => { BH.v = r.value.blockhash; BH.t = Date.now(); return BH.v; }).finally(() => { BH.p = null; }));
   let warmT = 0;
-  function warmSender() { if (Date.now() - warmT < 20000) return; warmT = Date.now(); pickSenders().catch(() => {}); for (const u of [SENDER, ...SENDERS_NEAR]) fetch(u.replace('/fast', '/ping'), { mode: 'no-cors' }).catch(() => {}); }   /* keep the TLS connection open */
+  function warmSender() { if (Date.now() - warmT < 20000) return; warmT = Date.now(); if (gateOf()) fetch(GATE, { method: 'GET', cache: 'no-store' }).catch(() => {}); }   /* 3.41.0: the connection to Sender kept open (a GET without the key: no credits, nothing sent) */
   /* o: {side, sol | pct, slip, tip, prio}; st = pumpState; returns {msg, out (tokens or lamports), impact} without signing */
   async function pumpBuild(o, st, pub, url) {
     const c = st.curve, conf = await pumpConf(url), fee = feeOf(conf, c), slip = BigInt(sbps(o));
@@ -1138,7 +1194,7 @@ const SOLX = (() => {
      list: [{seed, pub, st}] -> {groups: [{sig, tx64, pubs, payer, tip, prio, sent, sending}], errs: [{pub, err}], ms} */
   async function multiTrade(o, list, url) {
     const t0 = Date.now(), parts = [];
-    for (const w of list) { try { parts.push({ w, b: await pumpBuild(Object.assign({}, o, { _raw: true }), w.st, w.pub, url) }); } catch (e) { parts.push({ w, err: String((e && e.message) || e).slice(0, 160) }); } }
+    for (const w of list) { try { parts.push({ w, b: await pumpBuild(Object.assign({}, o, { _raw: true }, w.sol != null ? { sol: w.sol } : {}), w.st, w.pub, url) }); }   /* 3.43.3: w.sol = this wallet's share */ catch (e) { parts.push({ w, err: String((e && e.message) || e).slice(0, 160) }); } }
     const okp = parts.filter(p => !p.err), out = [], bh = await blockhash(url);
     const tip0 = Math.round(Math.min(TIP_MAX, Math.max(0, +o.tip >= 0 ? +o.tip : TIP_DEF)) * 1e9), prio0 = Math.min(PRIO_MAX, Math.max(0, +o.prio >= 0 ? +o.prio : PRIO_DEF));
     const make = g => {
@@ -1165,20 +1221,24 @@ const SOLX = (() => {
   }
   const LANE = new Map();   /* 3.26.0: url -> {bad, until}: 3 refusals in a row = skipped for 2 min (the node itself never is) */
   const laneOk = u => { const x = LANE.get(u); return !x || x.until < Date.now(); };
-  const laneNote = (u, ok) => { const x = LANE.get(u) || { bad: 0, until: 0 }; if (ok) { x.bad = 0; x.until = 0; } else if (++x.bad >= 3) { x.until = Date.now() + 120000; x.bad = 0; } LANE.set(u, x); };
+  const laneNote = (u, ok, st) => { const x = LANE.get(u) || { bad: 0, until: 0 }; if (ok) { x.bad = 0; x.until = 0; }
+    else if (st === 429) x.until = Date.now() + 1500;   /* 3.41.0: Sender's 5 a second: a short pause, not a 2 min one */
+    else if (st === 401 || st === 403) { x.until = Date.now() + 600000; x.bad = 0; }   /* a wrong / closed key */
+    else if (++x.bad >= 3) { x.until = Date.now() + 120000; x.bad = 0; } LANE.set(u, x); };
   async function sendFast(tx64, url, sender, resend) {   /* Helius Sender (tip inside) + the node, at once; ok when either took it */
     if (resend) { if (mevBadNow()) throw new Error('held: a sandwich validator makes these slots'); } else await mevGate(tx64);   /* 3.29.18 */
-    const one0 = async (u, params) => { try { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'sendTransaction', params }) }); const j = await r.json(); return ['result' in j, u, JSON.stringify(j.error || '').slice(0, 100)]; } catch (e) { return [false, u, String(e).slice(0, 100)]; } };
-    const one = (u, params) => one0(u, params).then(x => { laneNote(u.split('?')[0], x[0]); return x; });
+    const one0 = async (u, params) => { try { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'sendTransaction', params }) }); const j = await r.json().catch(() => ({ error: 'HTTP ' + r.status })); return ['result' in j, u, JSON.stringify(j.error || '').slice(0, 100), r.status]; } catch (e) { return [false, u, String(e).slice(0, 100), 0]; } };
+    const one = (u, params) => one0(u, params).then(x => { laneNote(u.split('?')[0], x[0], x[3]); return x; });   /* the key never goes in LANE or a message */
     /* 3.17.0: sender = the tip in lamports (true = old callers). Helius Sender's default lanes take tips from 0.001 SOL; a smaller tip goes
        to its SWQOS lane (from 0.000005 SOL), so the tip you pay always buys speed */
-    const swq = typeof sender === 'number' && sender < 1000000, SL = sender ? [...SENDERS_NEAR, SENDER].filter(laneOk) : [];
+    /* 3.41.0: Helius Sender = Gatekeeper with your Helius key (one lane; from 0.001 SOL tip every pathway, under it the SWQOS one) */
+    const swq = typeof sender === 'number' && sender < 1000000, G = sender ? gateOf(url) : '', useG = !!G && laneOk(GATE) && gateRoom(resend ? 2 : 0);
     /* 3.29.16: a send to your node counts in the gate. A RE-send of a landing trade (every 0.4-1.5 s) leaves the node's lane out while the
-       gate is full and Helius Sender lanes carry it (the first send always goes to every lane) */
-    const skip = resend && url && SL.length && rwN(Date.now()) >= rgCap(false, Date.now());
+       gate is full and Helius Sender carries it (the first send always goes to every lane) */
+    const skip = resend && url && useG && rwN(Date.now()) >= rgCap(false, Date.now());
     const L = skip ? [] : [one(url || RPC, [tx64, { encoding: 'base64', skipPreflight: true, maxRetries: 5 }])];
     if (url && !skip) { RW.push(Date.now()); RM.push([Date.now(), 'sendTransaction']); }
-    for (const u of SL) L.push(one(swq ? u + '?swqos_only=true' : u, [tx64, { encoding: 'base64', skipPreflight: true, maxRetries: 0 }]));
+    if (useG) { GQ.push(Date.now()); L.push(one(swq ? G + '&swqos_only=true' : G, [tx64, { encoding: 'base64', skipPreflight: true, maxRetries: 0 }])); }
     if (url) L.push(one(RPC, [tx64, { encoding: 'base64', skipPreflight: true, maxRetries: 5 }]));
     /* 3.11.4 (owner: "0.3-0.5 s"): done the moment the first lane took it; the others finish on their own (was: wait for the slowest) */
     return new Promise((res, rej) => {
@@ -1203,6 +1263,7 @@ const SOLX = (() => {
       if (t && t.meta) {
         const L = (t.meta.logMessages || []).join('\n'), E = JSON.stringify(t.meta.err || '');
         if (/MaxLoadedAccountsDataSizeExceeded|ComputationalBudgetExceeded/.test(E) || /exceeded CUs meter|Computational budget exceeded/.test(L)) return 'budget';
+        if (/Transfer: insufficient lamports/.test(L)) return 'nosol';   /* 3.42.2: a wallet short of SOL (rent, fees, the buy): no retry */
         const P = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P failed: custom program error: 0x', M = 'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA failed: custom program error: 0x';   /* by code when the log is cut */
         if (/BondingCurveComplete|QuoteCurveAwaitingMigration|BondingCurveNotComplete/.test(L) || L.includes(P + '1775') || L.includes(P + '17bb')) return 'moved';
         if (['1772', '1773', '179a'].some(h => L.includes(P + h)) || ['1774', '1798'].some(h => L.includes(M + h))) return 'slip';
@@ -1238,8 +1299,9 @@ const SOLX = (() => {
     return cat(...parts);
   }
   const ALT = new Map();
-  async function jupLeg(q, pub, soft, dyn, led) {   /* led: the second leg of a two-leg transaction, spends what the first one gave (3.29.14) */
-    const body = { quoteResponse: q, userPublicKey: pub, wrapAndUnwrapSol: true, dynamicComputeUnitLimit: dyn !== false, dynamicSlippage: false };
+  async function jupLeg(q, pub, soft, dyn, led, nw) {   /* led: the second leg of a two-leg transaction, spends what the first one gave (3.29.14) */
+    /* nw (3.39.3): SOL is the step between the two legs of a dollar trade: it stays wrapped in your wSOL account so the second leg can spend it */
+    const body = { quoteResponse: q, userPublicKey: pub, wrapAndUnwrapSol: !nw, dynamicComputeUnitLimit: dyn !== false, dynamicSlippage: false };
     if (led) body.useTokenLedger = true;
     const r = await JF('/swap/v1/swap-instructions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, soft);
     const j = await r.json().catch(() => null);
@@ -1278,14 +1340,18 @@ const SOLX = (() => {
   async function jupIx(q, pub, o, url, soft, q2) {   /* -> {msg, tip} or throws (the caller falls back to /swap). q2: a second route in the same transaction */
     let tip = Math.round(Math.min(TIP_MAX, Math.max(0, +o.tip >= 0 ? +o.tip : TIP_DEF)) * 1e9), prio = Math.min(PRIO_MAX, Math.max(0, +o.prio >= 0 ? +o.prio : PRIO_DEF));
     /* the second leg spends tokens the first one makes in the same transaction: Jupiter cannot simulate it, so its limit is a fixed 300k */
-    const [js, bh] = await Promise.all([Promise.all([jupLeg(q, pub, soft), ...(q2 ? [jupLeg(q2, pub, soft, false, true)] : [])]), blockhash(url)]);
+    const wsx = !!q2 && q.outputMint === WSOL && q2.inputMint === WSOL;   /* 3.39.3: USDC -> SOL -> coin (or back) in one transaction */
+    const [js, bh] = await Promise.all([Promise.all([jupLeg(q, pub, soft, undefined, false, wsx), ...(q2 ? [jupLeg(q2, pub, soft, false, true, wsx)] : [])]), blockhash(url)]);
     const conv = x => ({ prog: x.programId, keys: x.accounts.map(a => [a.pubkey, !!a.isSigner, !!a.isWritable]), data: unb64(x.data) });
-    const cu = Math.min(1400000, (+js[0].computeUnitLimit || 300000) + (q2 ? 300000 : 0) + 2000 + uq());
+    /* 3.43.4: Jupiter answers 1,400,000 when it could not simulate; that limit made the fee per compute unit (what the block orders by)
+       14x lower for the same 0.002 SOL (seen 1207: a sell asked 1.4M, used 141k). Unknown = 400k (routes here use 70-190k) */
+    const jl = +js[0].computeUnitLimit, cu = Math.min(1400000, (jl > 0 && jl < 1400000 ? jl : 400000) + (q2 ? 300000 : 0) + 2000 + uq());
     ({ tip, prio } = smart(o, (((q.routePlan || [])[0] || {}).swapInfo || {}).ammKey || null, cu, tip, prio, url));
     const ixs = [{ prog: CBP, keys: [], data: cat(Uint8Array.of(2), le(cu, 4)) }, { prog: CBP, keys: [], data: cat(Uint8Array.of(3), le(Math.floor(prio * 1e15 / cu), 8)) },
       ...js.flatMap((j, i) => [...(j.setupInstructions || []).map(conv),
         ...(i === 0 && q2 ? [conv(js[1].tokenLedgerInstruction)] : []),   /* 3.29.14: the quote coin balance noted right before the first leg (its account exists by now) */
         conv(j.swapInstruction), ...(j.cleanupInstruction ? [conv(j.cleanupInstruction)] : []), ...(j.otherInstructions || []).map(conv)])];
+    if (wsx) ixs.push({ prog: TOKEN_PROGS[0], keys: [[await ata(pub, TOKEN_PROGS[0], WSOL), false, true], [pub, false, true], [pub, true, false]], data: Uint8Array.of(9) });   /* close your wSOL account: SOL back to you */
     await vetRoute(ixs.map(x => ({ prog: x.prog, keys: x.keys.map(z => z[0]), data: x.data })), pub);
     if (tip > 0) ixs.push({ prog: SYS, keys: [[pub, true, true], [HTIP[Math.floor(Math.random() * HTIP.length)], false, true]], data: cat(le(2, 4), le(tip, 8)) });
     for (const ix of ixs) for (const k of ix.keys) if (k[1] && k[0] !== pub) throw new Error('the route asks for another signer');
@@ -1487,7 +1553,7 @@ const SOLX = (() => {
     const keys = [[mint, true, true], [ma, false, false], [bc, false, true], [abc, false, true], [gl, false, false], [pub, true, true], [SYS, false, false], [T22, false, false],
       [ATAP, false, false], [MAYP, false, true], [gp, false, false], [sv, false, true], [mst, false, true], [mtv, false, true], [ev, false, false], [PUMP, false, false]];
     if (q) { const [aq, qc] = await Promise.all([ata(bc, q.prog, q.mint), pda([enc('quote-control')], PUMP)]); keys.push([q.mint, false, false], [aq, false, true], [q.prog, false, false], [qc, false, false]); }
-    const tip = Math.round(Math.min(TIP_MAX, Math.max(0, +o.tip >= 0 ? +o.tip : TIP_DEF)) * 1e9), prio = Math.min(PRIO_MAX, Math.max(0, +o.prio >= 0 ? +o.prio : PRIO_DEF));
+    const tip = gateOf(url) ? Math.round(Math.min(TIP_MAX, Math.max(0, +o.tip >= 0 ? +o.tip : TIP_DEF)) * 1e9) : 0, prio = Math.min(PRIO_MAX, Math.max(0, +o.prio >= 0 ? +o.prio : PRIO_DEF));   /* 3.41.0 */
     const cu = (q ? CU_CREATE_Q : CU_CREATE) + uq();
     const ixs = [cuLimit(cu), cuPrice(Math.floor(prio * 1e15 / cu)), { prog: PUMP, keys, data }];
     if (tip > 0) ixs.push({ prog: SYS, keys: [[pub, true, true], [HTIP[Math.floor(Math.random() * HTIP.length)], false, true]], data: cat(le(2, 4), le(tip, 8)) });
@@ -1871,7 +1937,7 @@ const SOLX = (() => {
     if (A.tp.on && !f.tp && (byMc(A.tp) ? m && m.now >= A.tp.mc && m.entry < A.tp.mc : x >= 1 + A.tp.at / 100)) return ['tp', A.tp.pct, byMc(A.tp) ? 'Take profit at MC $' + kmc(A.tp.mc) : 'Take profit +' + A.tp.at + '%'];
     return null;
   }
-  return { paySol, moveTok, bridgeQuote, bridgeMsg, bridgeSend, bridgeStatus, RG, MEV, mevSlot, mevLeaders, mevBadNow, sandwichOf, mevHeld: g => MEVH.get(g) || null, mevBad: l => { if (l) MEV.bad.add(l); }, mevSet: L => { MEV.bad = new Set([MEV.seed, ...(L || [])]); }, multiTrade, pickSenders, cashbackOf, claimCashback, creatorFees, claimCreator, ogFind, coinMeta, launchTx, launchMany, launchFresh, sweepTo, freshNeed, claimFresh, twoStep, feeRefresh, poolFlags, poolBuild, poolState, warmSender, autoRule, emptyAccounts, closeEmpty, moveSol, failKind, compileV0, jupIx, quoteRate, ammConf, poolState, poolSell, poolFee, valueNow, AMM, i128, curveOf, u64, ST, pda, ata, onCurve, accs, pumpState, pumpConf, pumpBuild, feeOf, buyOut, sellOut, holdValue, whyFailed, sendFast, blockhash, compile, PUMP, HTIP,
+  return { paySol, sndSrc: u => CONF.sndKey && gateKey(u) === CONF.sndKey ? 'key' : gateKey(u) ? 'rpc' : '', moveTok, bridgeQuote, bridgeMsg, bridgeSend, bridgeStatus, RG, MEV, mevSlot, mevLeaders, mevBadNow, sandwichOf, mevHeld: g => MEVH.get(g) || null, mevBad: l => { if (l) MEV.bad.add(l); }, mevSet: L => { MEV.bad = new Set([...MEV.seeds, ...(L || [])]); }, multiTrade, cashbackOf, claimCashback, creatorFees, claimCreator, ogFind, coinMeta, launchTx, launchMany, launchFresh, sweepTo, freshNeed, claimFresh, twoStep, feeRefresh, poolFlags, poolBuild, poolState, warmSender, autoRule, emptyAccounts, closeEmpty, moveSol, failKind, compileV0, jupIx, quoteRate, ammConf, poolState, poolSell, poolFee, valueNow, AMM, i128, curveOf, u64, ST, pda, ata, onCurve, accs, pumpState, pumpConf, pumpBuild, feeOf, buyOut, sellOut, holdValue, whyFailed, sendFast, blockhash, compile, PUMP, HTIP,
     CONF, prep, txDeltas, solUsd, pxNow: () => PX.v, SUSD, USDS, pnlOf, WSOL, TIP_MAX, TIP_DEF, b58e, b58d, isAddr, parseTx, pubOf, sign, signTx, readSecret, seal, unseal, sellAmount, rpc, balance, tokBal, mintOf, quote, build, sendAll, trade, txStatus, position, b64, unb64, llState, llOf, cpmmOf, cpmmState };
 })();
 if (typeof module !== 'undefined') module.exports = SOLX;
